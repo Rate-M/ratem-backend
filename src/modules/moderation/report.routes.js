@@ -1,3 +1,5 @@
+const { connection } = require('mongoose');
+const { parseAccountAction, applyAccountAction } = require('./account-action');
 const { Router } = require('express');
 const { STREAK_TIMEZONE, localDate, localMidnight } = require('../streaks/streak.service');
 const authenticate = require('../../middlewares/auth');
@@ -8,6 +10,7 @@ const Review = require('../reviews/review.model');
 const DateInvitation = require('../dates/date-invitation.model');
 const Report = require('./report.model');
 const { availableAccount } = require('../users/account-status');
+const { blockUser } = require('../users/block.model');
 const User = require('../users/user.model');
 
 const reportRoutes = Router();
@@ -32,8 +35,8 @@ function metadata(report) {
 
 reportRoutes.post('/', authenticate, requireVerification, async (req, res, next) => {
   try {
-    const { type, targetId, photo, reason } = req.body ?? {};
-    if (!types.includes(type) || !objectId(targetId) || typeof reason !== 'string' ||
+    const { type, targetId, photo, reason, block = false } = req.body ?? {};
+    if (typeof block !== 'boolean' || !types.includes(type) || !objectId(targetId) || typeof reason !== 'string' ||
       !reason.trim() || reason.trim().length > 300 ||
       (type === 'photo' ? typeof photo !== 'string' || photo.length > 300 : photo !== undefined)) {
       return res.status(400).json({ message: 'El contenido o el motivo del reporte no es válido' });
@@ -58,9 +61,18 @@ reportRoutes.post('/', authenticate, requireVerification, async (req, res, next)
       return res.status(404).json({ message: 'Contenido no encontrado' });
     }
 
-    const report = await Report.create({
+    const reportData = {
       type, target: targetId, reporter: creator, reportedUser, photo: photo ?? null, reason: reason.trim(),
-    });
+    };
+    let report;
+    try {
+      report = await Report.create(reportData);
+    } catch (error) {
+      if (!block || error.code !== 11000) throw error;
+      await blockUser(creator, reportedUser);
+      return res.status(200).json({ blocked: true });
+    }
+    if (block) await blockUser(creator, reportedUser);
     return res.status(201).json({ id: report._id, status: report.status });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ message: 'Este contenido ya fue reportado por tu cuenta' });
@@ -147,7 +159,7 @@ moderationRoutes.get('/reports/:id', async (req, res, next) => {
       const profile = await Profile.findOne({ user: report.reportedUser }).select('name bio').lean();
       if (profile) content = { name: profile.name, bio: profile.bio };
     }
-    return res.json({ ...metadata(report), content, audit: report.audit });
+    return res.json({ ...metadata(report), content, audit: report.audit, sanction: report.sanction ?? null });
   } catch (error) { next(error); }
 });
 
@@ -169,6 +181,31 @@ moderationRoutes.patch('/reports/:id', async (req, res, next) => {
       return res.status(exists ? 409 : 404).json({ message: exists ? 'El reporte ya cambió de estado' : 'Reporte no encontrado' });
     }
     return res.json({ ...metadata(report), audit: report.audit });
+  } catch (error) { next(error); }
+});
+
+moderationRoutes.post('/reports/:id/sanction', async (req, res, next) => {
+  try {
+    const id = req.params.id;
+    if (!objectId(id)) return res.status(404).json({ message: 'Reporte no encontrado' });
+    const decision = parseAccountAction(req.body, req.account.role);
+    const { action, days, note, at } = decision;
+    const sanction = await connection.transaction(async (session) => {
+      const report = await Report.findOneAndUpdate(
+        { _id: id, sanction: null },
+        { $set: { sanction: { actor: req.user.id, action, days, note, at } } },
+        { returnDocument: 'after', runValidators: true, session }
+      ).lean();
+      if (!report) {
+        if (!await Report.exists({ _id: id }).session(session)) {
+          throw Object.assign(new Error('Reporte no encontrado'), { status: 404 });
+        }
+        throw Object.assign(new Error('Este reporte ya tiene una acción registrada.'), { status: 409 });
+      }
+      await applyAccountAction(report.reportedUser, req.user.id, decision, session);
+      return report.sanction;
+    });
+    return res.status(201).json({ sanction });
   } catch (error) { next(error); }
 });
 

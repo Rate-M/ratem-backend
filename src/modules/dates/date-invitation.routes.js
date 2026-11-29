@@ -1,3 +1,4 @@
+const { hasBlock } = require('../users/block.model');
 const { Router } = require('express');
 const { Types } = require('mongoose');
 const authenticate = require('../../middlewares/auth');
@@ -23,6 +24,7 @@ async function findActiveMatch(id, userId) {
   }).lean();
   if (!match) return null;
   const other = String(match.userA) === userId ? match.userB : match.userA;
+  if (await hasBlock(userId, other)) return null;
   if (!await User.exists({ _id: other, verificationStatus: 'approved', deletionRequestedAt: null, ...availableAccount() })) return null;
   return { match, other };
 }

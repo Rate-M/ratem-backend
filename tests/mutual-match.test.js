@@ -1,3 +1,4 @@
+jest.mock('../src/modules/users/block.model', () => ({ hasBlock: async () => false }));
 jest.mock('../src/modules/swipes/swipe.model', () => ({ findOne: jest.fn(), create: jest.fn(), exists: jest.fn() }));
 jest.mock('../src/modules/users/user.model', () => ({ findOne: jest.fn(), countDocuments: jest.fn(), findById: jest.fn() }));
 jest.mock('../src/modules/profiles/profile.model', () => ({ exists: jest.fn() }));

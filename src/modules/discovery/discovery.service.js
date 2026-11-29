@@ -1,3 +1,4 @@
+const { blockedPeers } = require('../users/block.model');
 const { availableAccount } = require('../users/account-status');
 const mongoose = require('mongoose');
 const Profile = require('../profiles/profile.model');
@@ -132,8 +133,8 @@ async function discoverProfiles(userId, query, today = new Date()) {
     fail('Comparte tu ubicación para descubrir perfiles cercanos', 409, 'LOCATION_REQUIRED');
   }
 
-  const swiped = await Swipe.distinct('to', { from: userId });
-  const excludedUserIds = [new mongoose.Types.ObjectId(String(userId)), ...swiped];
+  const [swiped, blocked] = await Promise.all([Swipe.distinct('to', { from: userId }), blockedPeers(userId)]);
+  const excludedUserIds = [new mongoose.Types.ObjectId(String(userId)), ...swiped, ...blocked];
 
   const rows = await Profile.aggregate(
     buildDiscoveryPipeline(me, excludedUserIds, today, limit)

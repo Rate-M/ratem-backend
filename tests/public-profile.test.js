@@ -1,3 +1,4 @@
+jest.mock('../src/modules/users/block.model', () => ({ hasBlock: async () => false }));
 jest.mock('../src/modules/reviews/review.service', () => ({
   getPublishedReviews: jest.fn(async () => ({ averageRating: null, reviewCount: 0, reviews: [] })),
 }));

@@ -10,6 +10,8 @@ const app = require('../src/app');
 const User = require('../src/modules/users/user.model');
 const Profile = require('../src/modules/profiles/profile.model');
 const Swipe = require('../src/modules/swipes/swipe.model');
+const Report = require('../src/modules/moderation/report.model');
+const { Block } = require('../src/modules/users/block.model');
 const Consent = require('../src/modules/consents/consent.model');
 const { CURRENT_VERSIONS } = require('../src/config/legal');
 
@@ -24,7 +26,7 @@ jest.setTimeout(30000);
 beforeAll(async () => {
   server = await MongoMemoryServer.create();
   await mongoose.connect(server.getUri(), { runtimeAdapters: { os } });
-  await Promise.all([User.init(), Profile.init(), Swipe.init(), Consent.init()]);
+  await Promise.all([User.init(), Profile.init(), Swipe.init(), Consent.init(), Block.init(), Report.init()]);
 }, 600000);
 
 afterAll(async () => {
@@ -38,6 +40,8 @@ beforeEach(async () => {
     Profile.deleteMany({}),
     Swipe.deleteMany({}),
     Consent.deleteMany({}),
+    Block.deleteMany({}),
+    Report.deleteMany({}),
   ]);
 });
 
@@ -397,4 +401,25 @@ describe('Ubicación y preferencias del perfil', () => {
 
     expect(res.status).toBe(400);
   });
+});
+
+
+test('Bloquear desde un reporte oculta el perfil y permite desbloquearlo desde Ajustes', async () => {
+  const seeker = await createSeeker();
+  const other = await createPerson('Perfil reportado');
+  const auth = 'Bearer ' + tokenFor(seeker);
+  const otherAuth = 'Bearer ' + tokenFor(other);
+  const path = '/api/users/me/blocks';
+  const body = { type: 'profile', targetId: String(other._id), reason: 'Motivo de prueba', block: true };
+
+  expect(await namesFor(seeker)).toContain('Perfil reportado');
+  await request(app).post('/api/reports').set('Authorization', auth).send(body).expect(201);
+  await request(app).post('/api/reports').set('Authorization', auth).send(body).expect(200);
+  expect(await namesFor(seeker)).not.toContain('Perfil reportado');
+  await request(app).get('/api/profiles/' + seeker._id).set('Authorization', otherAuth).expect(404);
+
+  const listed = await request(app).get(path).set('Authorization', auth).expect(200);
+  expect(listed.body).toEqual([{ id: String(other._id), name: 'Perfil reportado' }]);
+  await request(app).delete(path + '/' + other._id).set('Authorization', auth).expect(204);
+  expect(await namesFor(seeker)).toContain('Perfil reportado');
 });

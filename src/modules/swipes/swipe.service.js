@@ -1,3 +1,4 @@
+const { hasBlock } = require('../users/block.model');
 const mongoose = require('mongoose');
 const Swipe = require('./swipe.model');
 const { availableAccount } = require('../users/account-status');
@@ -54,7 +55,7 @@ async function createSwipe(userId, data) {
     ...availableAccount(),
   });
 
-  if (!target || !await Profile.exists({ user: to })) {
+  if (!target || await hasBlock(userId, to) || !await Profile.exists({ user: to })) {
     fail('Perfil no encontrado', 404);
   }
 

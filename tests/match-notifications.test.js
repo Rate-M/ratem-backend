@@ -1,3 +1,4 @@
+jest.mock('../src/modules/users/block.model', () => ({ blockedPeers: async () => [] }));
 jest.mock('../src/modules/users/user.model', () => ({ findById: jest.fn() }));
 jest.mock('../src/modules/matches/match.model', () => ({ find: jest.fn(), updateOne: jest.fn() }));
 

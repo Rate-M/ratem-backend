@@ -6,6 +6,8 @@ const User = require('../users/user.model');
 const Verification = require('../verification/verification.model');
 const Report = require('./report.model');
 
+const { parseAccountAction, applyAccountAction } = require('./account-action');
+
 const router = Router();
 const idPattern = /^[a-f0-9]{24}$/i;
 const placeStatuses = ['pending', 'approved', 'rejected'];
@@ -109,28 +111,9 @@ router.get('/users', async (req, res, next) => {
 
 router.patch('/users/:id/status', async (req, res, next) => {
   try {
-    const { action, days, reason } = req.body ?? {};
-    if (!idPattern.test(req.params.id) || !['warn', 'watch', 'suspend', 'ban', 'restore'].includes(action) ||
-      typeof reason !== 'string' || !reason.trim() || reason.trim().length > 300 ||
-      (action === 'suspend' ? !Number.isInteger(days) || days < 1 || days > 30 : days !== undefined)) {
-      return res.status(400).json({ message: 'Acción o motivo inválido' });
-    }
-    const admin = req.account.role === 'admin';
-    if (action === 'ban' && !admin) return res.status(403).json({ message: 'Acceso restringido' });
-    const now = new Date();
-    const updates = {
-      warn: {},
-      watch: { underWatch: true },
-      suspend: { suspendedUntil: new Date(now.getTime() + days * 86400000) },
-      ban: { suspendedPermanently: true },
-      restore: { underWatch: false, suspendedUntil: null, suspendedPermanently: false },
-    };
-    const account = await User.findOneAndUpdate(
-      { _id: req.params.id, role: 'user', deletionRequestedAt: null, ...(!admin ? { suspendedPermanently: { $ne: true } } : {}) },
-      { $set: updates[action], $push: { moderationHistory: { actor: req.user.id, state: action, note: reason.trim(), at: now } } },
-      { returnDocument: 'after', projection: { underWatch: 1, suspendedUntil: 1, suspendedPermanently: 1 }, runValidators: true }
-    ).lean();
-    if (!account) return res.status(404).json({ message: 'Cuenta no disponible para esta acción' });
+    if (!idPattern.test(req.params.id)) return res.status(400).json({ message: 'Cuenta inválida' });
+    const decision = parseAccountAction(req.body, req.account.role);
+    const account = await applyAccountAction(req.params.id, req.user.id, decision);
     return res.json(account);
   } catch (error) { next(error); }
 });
