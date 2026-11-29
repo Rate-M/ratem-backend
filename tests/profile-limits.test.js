@@ -18,7 +18,7 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const Profile = require('../src/modules/profiles/profile.model');
 const User = require('../src/modules/users/user.model');
-const { savePhotos } = require('../src/modules/profiles/photo.service');
+const { savePhotos, deletePhotos } = require('../src/modules/profiles/photo.service');
 
 process.env.JWT_SECRET = 'clave-exclusiva-para-pruebas';
 
@@ -148,4 +148,41 @@ test.each([
   } else {
     expect(Profile.findOneAndUpdate).not.toHaveBeenCalled();
   }
+});
+
+test('Guarda una foto nueva como principal y conserva una foto existente', async () => {
+  const retained = '/uploads/profiles/original.png';
+  const original = [retained, '/uploads/profiles/otra.png'];
+  const photos = ['/uploads/profiles/foto-0.png', retained];
+  Profile.findOne.mockResolvedValue({ photos: original });
+  Profile.findOneAndUpdate.mockResolvedValue({ photos });
+  deletePhotos.mockResolvedValue(undefined);
+
+  const res = await request(app)
+    .put('/api/profiles/me/photos')
+    .set('Authorization', `Bearer ${token}`)
+    .field('original', JSON.stringify(original))
+    .field('order', JSON.stringify([0, retained]))
+    .attach('photos', photo, { filename: 'nueva.png', contentType: 'image/png' });
+
+  expect(res.status).toBe(200);
+  expect(res.body.photos).toEqual(photos);
+  expect(Profile.findOneAndUpdate).toHaveBeenCalledWith(
+    expect.objectContaining({ photos: original }),
+    { $set: { photos } },
+    expect.anything(),
+  );
+});
+
+test('Rechaza cambios de fotos basados en una galería anterior', async () => {
+  Profile.findOne.mockResolvedValue({ photos: ['/uploads/profiles/actual.png'] });
+
+  const res = await request(app)
+    .put('/api/profiles/me/photos')
+    .set('Authorization', `Bearer ${token}`)
+    .field('original', '["/uploads/profiles/anterior.png"]')
+    .field('order', '["/uploads/profiles/anterior.png"]');
+
+  expect(res.status).toBe(409);
+  expect(Profile.findOneAndUpdate).not.toHaveBeenCalled();
 });

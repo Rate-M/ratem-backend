@@ -39,6 +39,7 @@ function serialize(invitation, userId) {
     matchId: invitation.match,
     direction: String(invitation.sender) === userId ? 'sent' : 'received',
     placeId: invitation.placeId,
+    ...(invitation.manualPlace ? { manualPlace: invitation.manualPlace } : {}),
     startsAt: invitation.startsAt,
     note: invitation.note,
     status: invitation.status,
@@ -53,13 +54,16 @@ router.post('/:matchId/invitations', async (req, res, next) => {
   try {
     const payload = req.body;
     if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
-      Object.keys(payload).some((key) => !['placeId', 'startsAt', 'note'].includes(key))) {
+      Object.keys(payload).some((key) => !['placeId', 'manualPlace', 'startsAt', 'note'].includes(key))) {
       return res.status(400).json({ message: 'Envía el lugar, la fecha y una nota opcional' });
     }
-    const { placeId, startsAt, note = '' } = payload;
+    const { placeId, manualPlace, startsAt, note = '' } = payload;
     const start = parseFutureDate(startsAt);
-    if (typeof placeId !== 'string' || !/^[A-Za-z0-9_-]{10,300}$/.test(placeId) ||
-      !start ||
+    const validPlace = manualPlace === undefined
+      ? typeof placeId === 'string' && /^[A-Za-z0-9_-]{10,300}$/.test(placeId)
+      : placeId === undefined && typeof manualPlace === 'string' &&
+        manualPlace.trim().length >= 3 && manualPlace.trim().length <= 180;
+    if (!validPlace || !start ||
       typeof note !== 'string' || note.trim().length > 300) {
       return res.status(400).json({ message: 'Envía un lugar válido, una fecha futura en UTC y una nota de hasta 300 caracteres' });
     }
@@ -69,14 +73,20 @@ router.post('/:matchId/invitations', async (req, res, next) => {
     if (!hasReachedStreakThreshold(context.match.streak?.current ?? 0)) {
       return res.status(403).json({ message: 'Aún no alcanzan la racha mínima para invitar a una cita' });
     }
-    const place = await Place.findOne({
-      googlePlaceId: placeId, status: 'approved', expiresAt: { $gt: new Date() },
-    }).lean();
-    if (!place) return res.status(404).json({ message: 'Lugar no encontrado' });
+    let location;
+    if (manualPlace !== undefined) {
+      location = { manualPlace: manualPlace.trim(), coordinates: [] };
+    } else {
+      const place = await Place.findOne({
+        googlePlaceId: placeId, status: 'approved', expiresAt: { $gt: new Date() },
+      }).lean();
+      if (!place) return res.status(404).json({ message: 'Lugar no encontrado' });
+      location = { placeId, coordinates: place.location.coordinates };
+    }
 
     const invitation = await DateInvitation.create({
       match: context.match._id, sender: req.user.id, recipient: context.other,
-      placeId, coordinates: place.location.coordinates, startsAt: start, note: note.trim(),
+      ...location, startsAt: start, note: note.trim(),
     });
     return res.status(201).json(serialize(invitation, req.user.id));
   } catch (error) { next(error); }

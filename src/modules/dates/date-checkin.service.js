@@ -43,6 +43,7 @@ function confirmationStatus(invitation, now = new Date(), settings = getDateChec
 
   const { opensAt, closesAt } = confirmationWindow(invitation, settings);
 
+  if (invitation.manualPlace) return now <= closesAt ? 'scheduled' : 'failed';
   if (now < opensAt) return 'scheduled';
   if (now <= closesAt) return 'open';
   return 'failed';
@@ -55,7 +56,8 @@ function serializeConfirmation(invitation, checkins, userId, now, settings) {
 
   return {
     status: confirmationStatus(invitation, now, settings),
-    windowOpensAt: opensAt,
+    windowOpensAt: invitation.manualPlace ? closesAt : opensAt,
+    ...(invitation.manualPlace ? { manualOnly: true } : {}),
     windowClosesAt: closesAt,
     radiusMeters: settings.radiusMeters,
     confirmedAt: invitation.confirmedAt ?? null,
@@ -141,6 +143,8 @@ async function checkIn(userId, matchId, invitationId, data, now = new Date()) {
   const location = parseLocation(data, settings);
   const invitation = await findInvitation(userId, matchId, invitationId);
   const status = confirmationStatus(invitation, now, settings);
+
+  if (invitation.manualPlace) fail('Esta cita se confirma manualmente', 409, 'MANUAL_ONLY');
 
   if (status === 'not_applicable') {
     fail('Solo se puede confirmar una cita aceptada', 409, 'DATE_NOT_ACCEPTED');

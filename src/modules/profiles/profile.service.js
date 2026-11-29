@@ -86,6 +86,54 @@ async function updateMyProfile(userId, data) {
   return profile;
 }
 
+async function updateMyPhotos(userId, data, files = []) {
+  let original;
+  let order;
+  try {
+    original = JSON.parse(data?.original);
+    order = JSON.parse(data.order);
+  } catch {
+    fail('El orden de las fotos no es válido');
+  }
+
+  if (!Array.isArray(original) || !Array.isArray(order) || order.length < 1 ||
+      order.length > 6 || new Set(order).size !== order.length ||
+      order.filter((entry) => typeof entry === 'number').length !== files.length ||
+      order.some((entry) => !(typeof entry === 'string' && original.includes(entry)) &&
+        !(Number.isInteger(entry) && entry >= 0 && entry < files.length))) {
+    fail('Conserva entre 1 y 6 fotos válidas');
+  }
+
+  const profile = await getMyProfile(userId);
+  if (JSON.stringify(profile.photos) !== JSON.stringify(original)) {
+    fail('Tus fotos cambiaron en otra sesión. Vuelve a abrir el editor.', 409);
+  }
+
+  const filenames = files.length ? await savePhotos(files) : [];
+  const photos = order.map((entry) => Number.isInteger(entry)
+    ? `/uploads/profiles/${filenames[entry]}`
+    : entry);
+
+  let updated;
+  try {
+    updated = await Profile.findOneAndUpdate(
+      { user: userId, photos: original },
+      { $set: { photos } },
+      { returnDocument: 'after', runValidators: true }
+    );
+    if (!updated) fail('Tus fotos cambiaron en otra sesión. Vuelve a abrir el editor.', 409);
+  } catch (error) {
+    await deletePhotos(filenames).catch(console.error);
+    throw error;
+  }
+
+  const storedPath = /^\/uploads\/profiles\/([a-f0-9-]{36}\.(?:jpg|png))$/i;
+  const removed = original.filter((entry) => !photos.includes(entry))
+    .flatMap((entry) => storedPath.exec(entry)?.[1] ?? []);
+  await deletePhotos(removed).catch(console.error);
+  return updated;
+}
+
 async function getPublicProfile(userId) {
   if (!mongoose.isValidObjectId(userId)) {
     fail('Perfil no encontrado', 404);
@@ -211,6 +259,7 @@ module.exports = {
   createProfile,
   getMyProfile,
   updateMyProfile,
+  updateMyPhotos,
   getPublicProfile,
   updateMyLocation,
   clearLocation,

@@ -224,3 +224,20 @@ test('Rechaza cursores inválidos sin consultar mensajes', async () => {
   expect(res.status).toBe(400);
   expect(Message.find).not.toHaveBeenCalled();
 });
+
+test('Una respuesta conserva la cita del mensaje original en el historial', async () => {
+  const sender = await login(a);
+  const recipient = await login(b);
+  const original = await send(sender, payload('original'));
+  const replyTo = original.message.id;
+  Message.findOne.mockImplementationOnce((filter) => ({
+    select: () => ({ lean: async () => stored.find((row) =>
+      row._id === filter._id && row.match === filter.match) }),
+  }));
+
+  const result = await send(recipient, { ...payload('respuesta', '¡Hola!'), replyTo });
+
+  expect(result.ok).toBe(true);
+  expect(result.message.reply).toEqual({ messageId: replyTo, senderId: a, text: 'Hola' });
+  expect(stored.at(-1).reply).toEqual(result.message.reply);
+});
