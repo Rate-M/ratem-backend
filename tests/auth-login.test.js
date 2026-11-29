@@ -93,3 +93,20 @@ test.each([
   expect(User.findOne).not.toHaveBeenCalled();
   expect(res.body).not.toHaveProperty('token');
 });
+test('Restablecer la contraseña permite iniciar sesión con la nueva', async () => {
+  const token = 'a'.repeat(64);
+  const updatedUser = { ...user, save: jest.fn().mockResolvedValue(undefined) };
+  User.findOne.mockResolvedValue(updatedUser);
+
+  const reset = await request(app)
+    .post('/api/auth/reset-password')
+    .send({ token, password: 'NuevaPrueba456!' });
+  expect(reset.status).toBe(200);
+  expect(updatedUser.save).toHaveBeenCalledTimes(1);
+
+  const { loginUser } = require('../src/modules/auth/auth.service');
+  await expect(loginUser({ email: user.email, password: 'NuevaPrueba456!' }))
+    .resolves.toHaveProperty('token');
+  await expect(loginUser({ email: user.email, password: 'Prueba12345' }))
+    .rejects.toHaveProperty('status', 401);
+});

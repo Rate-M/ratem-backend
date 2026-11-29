@@ -1,11 +1,19 @@
 const express = require('express');
+const path = require('node:path');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 
 const app = express();
 
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      frameSrc: ["'self'", 'https://www.google.com/maps/embed/v1/'],
+    },
+  },
+}));
 app.use(cors({ origin: process.env.CLIENT_URL }));
 app.use(express.json({
   verify: (req, res, buffer) => {
@@ -54,7 +62,22 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
 const { uploadDirectory } = require('./modules/profiles/photo.service');
 
-app.use('/uploads/profiles', express.static(uploadDirectory));
+app.use('/uploads/profiles', express.static(uploadDirectory, {
+  setHeaders(res) {
+    // Profile photos are displayed by clients served from a different origin.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  },
+}));
+
+const frontendDirectory = process.env.FRONTEND_DIST_DIR;
+if (frontendDirectory) {
+  const directory = path.resolve(frontendDirectory);
+  app.use(express.static(directory));
+  app.get(/^(?!\/(?:api|assets|uploads|socket\.io)(?:\/|$)).*$/, (req, res, next) => {
+    if (!req.accepts('html') || path.extname(req.path)) return next();
+    res.sendFile(path.join(directory, 'index.html'));
+  });
+}
 
 app.use((req, res) => res.status(404).json({ message: 'Ruta no encontrada' }));
 

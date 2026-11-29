@@ -73,7 +73,7 @@ test('Recupera la contraseña y permite entrar solo con la nueva', async () => {
   expect(forgot.status).toBe(200);
 
   const [email] = mockSendMail.mock.calls[0];
-  expect(email).toMatchObject({ to: user.email, subject: 'Restablece tu contraseña en RateM' });
+  expect(email).toMatchObject({ to: user.email, subject: 'Restablece tu contraseña en Rate&Rated' });
   const [, token] = email.text.match(/http:\/\/localhost:5173\/cambiar-contrasena\/([a-f0-9]{64})/);
   expect(logSpy).toHaveBeenCalledWith('Correo de recuperación de prueba:', 'https://ethereal.email/message/test-preview');
 

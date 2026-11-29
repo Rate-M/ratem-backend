@@ -25,11 +25,11 @@ function errorData(error) {
 }
 
 function attachSocketServer(httpServer) {
-  const origin = process.env.CLIENT_URL;
+  const origins = [process.env.CLIENT_URL, process.env.FRONTEND_HTTPS_ORIGIN].filter(Boolean);
   const io = new Server(httpServer, {
-    cors: { origin },
+    cors: { origin: origins },
     maxHttpBufferSize: 16 * 1024,
-    allowRequest: (req, callback) => callback(null, !req.headers.origin || req.headers.origin === origin),
+    allowRequest: (req, callback) => callback(null, !req.headers.origin || origins.includes(req.headers.origin)),
   });
   const rates = new Map();
   let lastCleanup = 0;

@@ -23,6 +23,11 @@ function serializeMessage(message) {
     clientMessageId: message.clientMessageId,
     text: message.text,
     createdAt: message.createdAt,
+    ...(message.reply?.messageId ? { reply: {
+      messageId: message.reply.messageId,
+      senderId: message.reply.senderId,
+      text: message.reply.text,
+    } } : {}),
   };
 }
 
@@ -43,8 +48,9 @@ async function authorizeChat(userId, matchId) {
 
 async function sendMessage(userId, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data) ||
-    Object.keys(data).some((key) => !['matchId', 'clientMessageId', 'text'].includes(key)) ||
+    Object.keys(data).some((key) => !['matchId', 'clientMessageId', 'text', 'replyTo'].includes(key)) ||
     typeof data.clientMessageId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(data.clientMessageId) ||
+    (data.replyTo !== undefined && !validId(data.replyTo)) ||
     typeof data.text !== 'string' || !data.text.trim() || data.text.length > 2000) {
     fail('Envía matchId, clientMessageId y un texto de entre 1 y 2000 caracteres', 400);
   }
@@ -54,6 +60,11 @@ async function sendMessage(userId, data) {
     match: match._id, sender: userId, recipient,
     clientMessageId: data.clientMessageId, text: data.text.trim(),
   };
+  if (data.replyTo) {
+    const quoted = await Message.findOne({ _id: data.replyTo, match: match._id }).select('sender text').lean();
+    if (!quoted) fail('El mensaje que quieres responder no existe en esta conversación', 404);
+    fields.reply = { messageId: quoted._id, senderId: quoted.sender, text: quoted.text.slice(0, 240) };
+  }
   let message;
   try {
     message = await Message.create(fields);
@@ -63,7 +74,7 @@ async function sendMessage(userId, data) {
       match: match._id, sender: userId, clientMessageId: data.clientMessageId,
     });
     if (!message) throw error;
-    if (message.text !== fields.text) fail('El identificador ya corresponde a otro mensaje', 409);
+    if (message.text !== fields.text || String(message.reply?.messageId ?? '') !== String(fields.reply?.messageId ?? '')) fail('El identificador ya corresponde a otro mensaje', 409);
   }
   return serializeMessage(message);
 }

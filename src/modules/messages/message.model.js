@@ -6,6 +6,11 @@ const messageSchema = new mongoose.Schema({
   recipient: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   clientMessageId: { type: String, required: true, maxlength: 64 },
   text: { type: String, required: true, maxlength: 2000 },
+  reply: {
+    messageId: mongoose.Schema.Types.ObjectId,
+    senderId: mongoose.Schema.Types.ObjectId,
+    text: String,
+  },
 }, { timestamps: { createdAt: true, updatedAt: false } });
 
 messageSchema.index({ match: 1, sender: 1, clientMessageId: 1 }, { unique: true });

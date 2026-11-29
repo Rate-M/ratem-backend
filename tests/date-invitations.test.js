@@ -76,6 +76,13 @@ test('guarda la invitación para ambos participantes solo con racha y lugar vál
     status: 'accepted', revision: 2, awaitingYourResponse: false,
   });
 
+  const manual = await send(sender, { manualPlace: ' Café Central, Av. Juárez 120 ', startsAt }).expect(201);
+  expect(manual.body).toMatchObject({ manualPlace: 'Café Central, Av. Juárez 120', status: 'pending' });
+  expect(manual.body).not.toHaveProperty('placeId');
+  await send(sender, { ...payload, manualPlace: 'Café Central' }).expect(400);
+  const manualAccepted = await reply(recipient, { action: 'accept', revision: 0 }, manual.body.id).expect(200);
+  expect(manualAccepted.body).toMatchObject({ manualPlace: 'Café Central, Av. Juárez 120', status: 'accepted' });
+
   const second = await send(sender).expect(201);
   const declined = await reply(recipient, { action: 'decline', revision: 0 }, second.body.id).expect(200);
   expect(declined.body).toMatchObject({ status: 'declined', revision: 1, awaitingYourResponse: false });

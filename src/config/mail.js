@@ -1,24 +1,47 @@
 const nodemailer = require('nodemailer');
 
-let transporter;
+let transportPromise;
 
-async function getTransporter() {
-    if (!transporter) {
-        const testAccount = await nodemailer.createTestAccount();
+async function createTransporter() {
+    const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, CLIENT_URL } = process.env;
+    if (process.env.NODE_ENV === 'production' || SMTP_HOST || SMTP_PORT || SMTP_USER || SMTP_PASS || MAIL_FROM) {
+        const port = Number(SMTP_PORT);
+        if (!SMTP_HOST || !Number.isInteger(port) || port < 1 || port > 65535 ||
+            !SMTP_USER || !SMTP_PASS || !MAIL_FROM) {
+            throw new Error('Configura SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS y MAIL_FROM.');
+        }
+        if (process.env.NODE_ENV === 'production' && !CLIENT_URL?.startsWith('https://')) {
+            throw new Error('Configura CLIENT_URL con el dominio HTTPS de la app.');
+        }
 
-        transporter = nodemailer.createTransport({
-            host: testAccount.smtp.host,
-            port: testAccount.smtp.port,
-            secure: testAccount.smtp.secure,
-            auth: {
-                user: testAccount.user,
-                pass: testAccount.pass,
-            },
+        return nodemailer.createTransport({
+            host: SMTP_HOST,
+            port,
+            secure: port === 465,
+            requireTLS: port !== 465,
+            auth: { user: SMTP_USER, pass: SMTP_PASS },
         });
     }
 
-    return transporter;
+    const testAccount = await nodemailer.createTestAccount();
+    return nodemailer.createTransport({
+        host: testAccount.smtp.host,
+        port: testAccount.smtp.port,
+        secure: testAccount.smtp.secure,
+        auth: { user: testAccount.user, pass: testAccount.pass },
+    });
+}
 
+function getTransporter() {
+    transportPromise ??= createTransporter().catch((error) => {
+        transportPromise = undefined;
+        throw error;
+    });
+    return transportPromise;
+}
+
+function sender() {
+    return { name: 'Rate&Rated', address: process.env.MAIL_FROM || 'no-reply@ratem.com' };
 }
 
 async function sendVerificationEmail(email, token ) {
@@ -29,22 +52,20 @@ async function sendVerificationEmail(email, token ) {
         : `http://localhost:${process.env.PORT || 3000}/api/auth/verify-email?token=${encodeURIComponent(token)}`;
 
     const info = await mailer.sendMail({
-        from: '"RateM" <no-reply@ratem.com>',
+        from: sender(),
         to: email,
-        subject: 'Confirma tu correo en RateM',
+        subject: 'Confirma tu correo en Rate&Rated',
         text: `Por favor, haz clic en el siguiente enlace para verificar tu correo electrónico: ${link}`,
         html: `
-        <h1>Bienvenido a RateM</h1>
+        <h1>Bienvenido a Rate&amp;Rated</h1>
         <p>Confirma tu correo haciendo clic en el enlace:</p>
         <a href="${link}">Confirmar mi correo</a>
         <p>El enlace vence en 24 horas.</p>
         `,
     });
 
-    console.log(
-        'abre tu correo de prueba',
-        nodemailer.getTestMessageUrl(info)
-    )
+    const preview = !process.env.SMTP_HOST && nodemailer.getTestMessageUrl(info);
+    if (preview) console.log('abre tu correo de prueba', preview);
 }
 
 async function sendPasswordResetEmail(email, token) {
@@ -52,13 +73,13 @@ async function sendPasswordResetEmail(email, token) {
     const link = new URL('/cambiar-contrasena/' + encodeURIComponent(token), base).href;
     const mailer = await getTransporter();
     const info = await mailer.sendMail({
-        from: '"RateM" <no-reply@ratem.com>',
+        from: sender(),
         to: email,
-        subject: 'Restablece tu contraseña en RateM',
+        subject: 'Restablece tu contraseña en Rate&Rated',
         text: 'Restablece tu contraseña con este enlace, válido por una hora: ' + link +
             '\nSi no solicitaste el cambio, puedes ignorar este correo.',
     });
-    const preview = nodemailer.getTestMessageUrl(info);
+    const preview = !process.env.SMTP_HOST && nodemailer.getTestMessageUrl(info);
     if (preview) console.log('Correo de recuperación de prueba:', preview);
 }
 
