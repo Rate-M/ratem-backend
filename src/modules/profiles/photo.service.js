@@ -27,19 +27,19 @@ function getExtension(file) {
   throw error;
 }
 
-async function deletePhotos(filenames) {
+async function deletePhotos(filenames, directory = uploadDirectory) {
   await Promise.all(
     filenames.map((filename) =>
-      fs.rm(path.join(uploadDirectory, filename), { force: true })
+      fs.rm(path.join(directory, filename), { force: true })
     )
   );
 }
 
-async function savePhotos(files) {
+async function savePhotos(files, directory = uploadDirectory) {
   const extensions = files.map(getExtension);
   const filenames = [];
 
-  await fs.mkdir(uploadDirectory, { recursive: true });
+  await fs.mkdir(directory, { recursive: true });
 
   try {
     for (let index = 0; index < files.length; index++) {
@@ -47,14 +47,14 @@ async function savePhotos(files) {
       filenames.push(filename);
 
       await fs.writeFile(
-        path.join(uploadDirectory, filename),
+        path.join(directory, filename),
         files[index].buffer
       );
     }
 
     return filenames;
   } catch (error) {
-    await deletePhotos(filenames);
+    await deletePhotos(filenames, directory);
     throw error;
   }
 }

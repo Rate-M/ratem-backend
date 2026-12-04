@@ -11,6 +11,7 @@ const placeSchema = new mongoose.Schema(
     },
     address: { type: String, maxlength: 200, default: '' },
     hours: { type: String, maxlength: 100, default: '' },
+    photos: { type: [String], default: [] },
     category: {
       type: String,
       enum: ['restaurante', 'cafe', 'parque'],

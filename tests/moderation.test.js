@@ -193,3 +193,48 @@ test('el catálogo encuentra lugares lejanos aprobados sin pedir coordenadas', a
   await client.get(base + '/' + far._id).set('Authorization', auth).expect(200);
   await client.get(base + '/' + hidden._id).set('Authorization', auth).expect(404);
 });
+
+test('solo soporte adjunta fotos, el catálogo las publica y retirarlo oculta su acceso', async () => {
+  const [staff, person] = await User.insertMany(['moderator', 'user'].map((role) => ({
+    role, email: 'photos-' + role + '@example.com', passwordHash: 'hash', verificationStatus: 'approved',
+  })));
+  const auth = (user) => 'Bearer ' + jwt.sign({ sub: String(user._id) }, process.env.JWT_SECRET);
+  const client = request(app);
+  const api = '/api/moderation/places';
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9uoAAAAASUVORK5CYII=', 'base64');
+  const { deletePhotos } = require('../src/modules/profiles/photo.service');
+  const { placePhotoDirectory } = require('../src/modules/places/place-photos');
+  const cleanup = [];
+  try {
+    const place = await client.post(api).set('Authorization', auth(staff))
+      .field('name', 'Café con fotos').field('address', 'Torreón').field('category', 'cafe')
+      .field('latitude', '25.54').field('longitude', '-103.44').attach('photos', image, 'foto.png').expect(201);
+    const id = place.body.id;
+    const detail = '/api/places/community/' + id;
+    const catalog = await client.get(detail).set('Authorization', auth(person)).expect(200);
+    const [filename] = catalog.body.place.photos;
+    cleanup.push(filename);
+    await client.get(detail + '/photos/' + filename).expect(200).expect('Content-Type', 'image/png');
+    await client.post(api + '/' + id + '/photos').set('Authorization', auth(person))
+      .attach('photos', image, 'foto.png').expect(403);
+    const added = await client.post(api + '/' + id + '/photos').set('Authorization', auth(staff))
+      .attach('photos', image, 'foto2.png').attach('photos', image, 'foto3.png').expect(200);
+    cleanup.push(...added.body.photos.slice(1));
+    expect(added.body.photos).toHaveLength(3);
+    await client.post(api + '/' + id + '/photos').set('Authorization', auth(staff))
+      .attach('photos', image, 'de-mas.png').expect(409);
+
+    const pending = await client.post('/api/places/proposals').set('Authorization', auth(person))
+      .send({ name: 'Parque por revisar', address: 'Torreón', latitude: 25.54, longitude: -103.44, category: 'parque' }).expect(201);
+    const approved = await client.patch(api + '/' + pending.body.id).set('Authorization', auth(staff))
+      .field('status', 'approved').attach('photos', image, 'parque.png').expect(200);
+    cleanup.push(...approved.body.photos);
+    expect(approved.body.photos).toHaveLength(1);
+
+    await client.patch(api + '/' + id).set('Authorization', auth(staff))
+      .send({ status: 'removed', reason: 'El sitio cerró.' }).expect(200);
+    await client.get(detail + '/photos/' + filename).expect(404);
+  } finally {
+    await deletePhotos(cleanup, placePhotoDirectory);
+  }
+});
