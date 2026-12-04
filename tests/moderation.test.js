@@ -107,6 +107,11 @@ test('publica propuestas aprobadas, aplica suspensiones y exporta las decisiones
 
   const userPath = '/api/moderation/users/' + person._id + '/status';
   await client.patch(userPath).set('Authorization', auth(staff)).send({ action: 'suspend', days: 7, reason: '=1+1' }).expect(200);
+  const suspended = await client.get('/api/auth/verification-status')
+    .set('Authorization', auth(person)).expect(403);
+  expect(suspended.body).toMatchObject({ code: 'ACCOUNT_SUSPENDED', permanent: false });
+  expect(suspended.body.message).toContain('suspendida hasta');
+  expect(Date.parse(suspended.body.suspendedUntil)).toBeGreaterThan(Date.now());
   await client.get('/api/places/community?lat=25.54&lng=-103.44').set('Authorization', auth(person)).expect(403);
   expect((await client.get('/api/moderation/users?status=suspended').set('Authorization', auth(staff)).expect(200))
     .body.items).toMatchObject([{ _id: String(person._id), status: 'suspended' }]);

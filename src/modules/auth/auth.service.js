@@ -1,4 +1,4 @@
-const { isSuspended } = require('../users/account-status');
+const { isSuspended, suspensionDetails } = require('../users/account-status');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -59,9 +59,8 @@ async function loginUser({ email, password }) {
   if (!match) throw genericError;
 
   if (isSuspended(user)) {
-    const error = new Error('Tu cuenta está suspendida');
-    error.status = 403;
-    throw error;
+    const suspension = suspensionDetails(user);
+    throw Object.assign(new Error(suspension.message), { status: 403, suspension });
   }
 
   const token = jwt.sign(
