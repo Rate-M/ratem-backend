@@ -5,6 +5,8 @@ const { STREAK_TIMEZONE, localDate, localMidnight } = require('../streaks/streak
 const authenticate = require('../../middlewares/auth');
 const requireVerification = require('../../middlewares/require-verification');
 const Message = require('../messages/message.model');
+const { messagePhotoDirectory } = require('../messages/message-photos');
+const { retainReportedPhoto } = require('../messages/message.service');
 const Profile = require('../profiles/profile.model');
 const Review = require('../reviews/review.model');
 const DateInvitation = require('../dates/date-invitation.model');
@@ -72,6 +74,7 @@ reportRoutes.post('/', authenticate, requireVerification, async (req, res, next)
       await blockUser(creator, reportedUser);
       return res.status(200).json({ blocked: true });
     }
+    if (type === 'message') await retainReportedPhoto(targetId);
     if (block) await blockUser(creator, reportedUser);
     return res.status(201).json({ id: report._id, status: report.status });
   } catch (error) {
@@ -147,8 +150,13 @@ moderationRoutes.get('/reports/:id', async (req, res, next) => {
     if (report.type === 'message') {
       const message = await Message.findOne({
         _id: report.target, sender: report.reportedUser, recipient: report.reporter,
-      }).select('text createdAt').lean();
-      if (message) content = { text: message.text, createdAt: message.createdAt };
+      }).select('text photo viewOnce createdAt').lean();
+      if (message) {
+        content = {
+          text: message.text, createdAt: message.createdAt,
+          ...(message.photo ? { messagePhoto: true } : {}), ...(message.viewOnce ? { viewOnce: true } : {}),
+        };
+      }
     } else if (report.type === 'review') {
       const review = await Review.findOne({ _id: report.target, author: report.reportedUser })
         .select('comment rating').lean();
@@ -177,6 +185,20 @@ moderationRoutes.get('/reports/:id', async (req, res, next) => {
       content, audit: report.audit, sanction: report.sanction ?? null,
     });
   } catch (error) { next(error); }
+});
+
+moderationRoutes.get('/reports/:id/message-photo', async (req, res, next) => {
+  try {
+    const report = objectId(req.params.id) && await Report.findOne({ _id: req.params.id, type: 'message' }).lean();
+    const message = report && await Message.findOne({
+      _id: report.target, sender: report.reportedUser, recipient: report.reporter, photo: { $exists: true },
+    }).select('photo').lean();
+    if (!message?.photo) return res.status(404).json({ message: 'Foto no encontrada' });
+    res.set('Cache-Control', 'private, no-store');
+    return res.sendFile(message.photo, { root: messagePhotoDirectory, cacheControl: false, dotfiles: 'deny' }, (error) => {
+      if (error && !res.headersSent) res.status(404).json({ message: 'Foto no encontrada' });
+    });
+  } catch (error) { return next(error); }
 });
 
 moderationRoutes.patch('/reports/:id', async (req, res, next) => {

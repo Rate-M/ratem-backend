@@ -8,7 +8,7 @@ jest.mock('../src/modules/verification/verification.model', () => ({ deleteMany:
 jest.mock('../src/modules/verification/verification-archive.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/swipes/swipe.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/matches/match.model', () => ({ deleteMany: jest.fn() }));
-jest.mock('../src/modules/messages/message.model', () => ({ deleteMany: jest.fn() }));
+jest.mock('../src/modules/messages/message.model', () => ({ deleteMany: jest.fn(), find: jest.fn() }));
 jest.mock('../src/modules/profiles/photo.service', () => ({ deletePhotos: jest.fn() }));
 
 const fs = require('fs/promises');
@@ -26,6 +26,9 @@ const DateCheckin = require('../src/modules/dates/date-checkin.model');
 const Review = require('../src/modules/reviews/review.model');
 const photos = require('../src/modules/profiles/photo.service');
 const { processDeletion } = require('../src/modules/users/user-deletion.service');
+const { messagePhotoDirectory } = require('../src/modules/messages/message-photos');
+
+const chatPhoto = '0f8fad5b-d9cb-469f-a165-70867728950e.jpg';
 
 let directory;
 let realPhotos;
@@ -88,7 +91,7 @@ beforeEach(async () => {
       { userA: other, userB: active },
     ],
     messages: [
-      { sender: target, recipient: other }, { sender: other, recipient: target },
+      { sender: target, recipient: other, photo: chatPhoto }, { sender: other, recipient: target },
       { sender: other, recipient: active },
     ],
     checkins: [
@@ -119,6 +122,10 @@ beforeEach(async () => {
   Match.deleteMany.mockImplementation(async (filter) => {
     state.matches = state.matches.filter((row) => !filter.$or.some((condition) => matches(row, condition)));
     return { acknowledged: true };
+  });
+  Message.find.mockImplementation((filter) => {
+    const rows = state.messages.filter((row) => row.photo && filter.$or.some((condition) => matches(row, condition)));
+    return { select: () => ({ lean: async () => rows }) };
   });
   Message.deleteMany.mockImplementation(async (filter) => {
     state.messages = state.messages.filter((row) => !filter.$or.some((condition) => matches(row, condition)));
@@ -157,6 +164,7 @@ async function expectTargetDeleted() {
 test('Borra todos los datos y archivos del solicitante y conserva los de otras cuentas', async () => {
   await processDeletion(target);
   await expectTargetDeleted();
+  expect(photos.deletePhotos).toHaveBeenCalledWith([chatPhoto], messagePhotoDirectory);
 });
 
 test.each(['photos', 'profile', 'consents', 'sessions', 'verificationArchives', 'swipes', 'messages', 'checkins', 'reviews', 'matches', 'user'])(

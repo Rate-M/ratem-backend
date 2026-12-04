@@ -4,6 +4,7 @@ const connectDB = require('./config/db');
 const { createServer } = require('http');
 const { attachSocketServer } = require('./realtime/socket');
 const { startStreakScheduler } = require('./modules/streaks/streak.scheduler');
+const { startMessagePhotoPurge } = require('./modules/messages/message-photos');
 require('./modules/consents/consent.service');
 
 const { getStreakThresholdDays } = require('./config/streak');
@@ -24,6 +25,7 @@ connectDB()
     const server = createServer(app);
     app.set('socketServer', attachSocketServer(server));
     startStreakScheduler();
+    startMessagePhotoPurge();
     server.listen(PORT, () => console.log(`API en http://localhost:${PORT}`));
   })
   .catch((err) => {

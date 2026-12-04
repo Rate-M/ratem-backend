@@ -69,6 +69,75 @@ test('solo soporte ve el mensaje reportado y solo administración cambia su rol'
   expect(account.roleHistory).toMatchObject([{ role: 'moderator' }, { role: 'user' }]);
 });
 
+test('soporte puede ver la foto de un mensaje reportado y una persona usuaria no', async () => {
+  const fs = require('fs/promises');
+  const pathModule = require('path');
+  const { messagePhotoDirectory } = require('../src/modules/messages/message-photos');
+  const [sender, reporter, staff] = await User.insertMany(['user', 'user', 'moderator'].map((role, i) => ({
+    role, email: 'photo-report-' + i + '@example.com', passwordHash: 'hash', verificationStatus: 'approved',
+  })));
+  const auth = (user) => 'Bearer ' + jwt.sign({ sub: String(user._id) }, process.env.JWT_SECRET);
+  const client = request(app);
+  const photo = '9b2f6d3a-1c4e-4f8a-b7d2-5e6f7a8b9c0d.png';
+  await fs.mkdir(messagePhotoDirectory, { recursive: true });
+  await fs.writeFile(pathModule.join(messagePhotoDirectory, photo), 'foto reportada');
+  try {
+    const message = await Message.create({
+      match: new mongoose.Types.ObjectId(), sender: sender._id, recipient: reporter._id, clientMessageId: 'con-foto', photo,
+    });
+    const created = await client.post('/api/reports').set('Authorization', auth(reporter))
+      .send({ type: 'message', targetId: String(message._id), reason: 'Contenido no solicitado' }).expect(201);
+    const detail = await client.get('/api/moderation/reports/' + created.body.id).set('Authorization', auth(staff)).expect(200);
+    expect(detail.body.content).toMatchObject({ text: '', messagePhoto: true });
+    expect(JSON.stringify(detail.body)).not.toContain(photo);
+    const photoPath = '/api/moderation/reports/' + created.body.id + '/message-photo';
+    const image = await client.get(photoPath).set('Authorization', auth(staff)).expect(200);
+    expect(image.headers['cache-control']).toBe('private, no-store');
+    await client.get(photoPath).set('Authorization', auth(reporter)).expect(403);
+    await expect(Message.create({
+      match: new mongoose.Types.ObjectId(), sender: sender._id, recipient: reporter._id, clientMessageId: 'ruta', photo: '../x.png',
+    })).rejects.toThrow();
+  } finally {
+    await fs.rm(pathModule.join(messagePhotoDirectory, photo), { force: true });
+  }
+});
+
+test('reportar una foto de una vez la conserva 30 días y la purga borra solo las vencidas', async () => {
+  const fs = require('fs/promises');
+  const pathModule = require('path');
+  const { messagePhotoDirectory, purgeExpiredMessagePhotos } = require('../src/modules/messages/message-photos');
+  const [sender, reporter, staff] = await User.insertMany(['user', 'user', 'moderator'].map((role, i) => ({
+    role, email: 'view-once-' + i + '@example.com', passwordHash: 'hash', verificationStatus: 'approved',
+  })));
+  const auth = (user) => 'Bearer ' + jwt.sign({ sub: String(user._id) }, process.env.JWT_SECRET);
+  const reported = 'a1b2c3d4-0000-4000-8000-000000000001.png';
+  const expired = 'a1b2c3d4-0000-4000-8000-000000000002.png';
+  await fs.mkdir(messagePhotoDirectory, { recursive: true });
+  for (const name of [reported, expired]) await fs.writeFile(pathModule.join(messagePhotoDirectory, name), 'foto');
+  try {
+    const soon = new Date(Date.now() + 60 * 1000);
+    const [message, other] = await Message.insertMany([reported, expired].map((photo, i) => ({
+      match: new mongoose.Types.ObjectId(), sender: sender._id, recipient: reporter._id, clientMessageId: 'una-vez-' + i,
+      photo, viewOnce: true, viewedAt: new Date(), photoPurgeAt: soon,
+    })));
+    const created = await request(app).post('/api/reports').set('Authorization', auth(reporter))
+      .send({ type: 'message', targetId: String(message._id), reason: 'Foto no solicitada' }).expect(201);
+    const kept = await Message.findById(message._id).lean();
+    expect((kept.photoPurgeAt.getTime() - Date.now()) / 86400000).toBeGreaterThan(29.9);
+    const detail = await request(app).get('/api/moderation/reports/' + created.body.id).set('Authorization', auth(staff)).expect(200);
+    expect(detail.body.content).toMatchObject({ messagePhoto: true, viewOnce: true });
+
+    await purgeExpiredMessagePhotos(new Date(Date.now() + 2 * 60 * 1000));
+    expect((await Message.findById(other._id).lean()).photo).toBeUndefined();
+    expect((await Message.findById(message._id).lean()).photo).toBe(reported);
+    const files = await fs.readdir(messagePhotoDirectory);
+    expect(files).toContain(reported);
+    expect(files).not.toContain(expired);
+  } finally {
+    for (const name of [reported, expired]) await fs.rm(pathModule.join(messagePhotoDirectory, name), { force: true });
+  }
+});
+
 test('publica propuestas aprobadas, aplica suspensiones y exporta las decisiones sin datos de Didit', async () => {
   const [person, staff, admin] = await User.insertMany(['user', 'moderator', 'admin'].map((role, i) => ({
     role, email: 'support-' + i + '@example.com', passwordHash: 'hash', verificationStatus: 'approved',
