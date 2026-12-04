@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const verificationEmailHtml = require('./verification-email');
 
 let transportPromise;
 
@@ -44,7 +45,7 @@ function sender() {
     return { name: 'Rate&Rated', address: process.env.MAIL_FROM || 'no-reply@ratem.com' };
 }
 
-async function sendVerificationEmail(email, token ) {
+async function sendVerificationEmail(email, token) {
     const mailer = await getTransporter();
 
     const link = process.env.CLIENT_URL
@@ -55,13 +56,10 @@ async function sendVerificationEmail(email, token ) {
         from: sender(),
         to: email,
         subject: 'Confirma tu correo en Rate&Rated',
-        text: `Por favor, haz clic en el siguiente enlace para verificar tu correo electrónico: ${link}`,
-        html: `
-        <h1>Bienvenido a Rate&amp;Rated</h1>
-        <p>Confirma tu correo haciendo clic en el enlace:</p>
-        <a href="${link}">Confirmar mi correo</a>
-        <p>El enlace vence en 24 horas.</p>
-        `,
+        text: `Confirma tu correo para continuar con la verificación de tu identidad en Rate&Rated: ${link}
+
+El enlace vence en 24 horas. Si no creaste una cuenta, puedes ignorar este correo.`,
+        html: verificationEmailHtml(link),
     });
 
     const preview = !process.env.SMTP_HOST && nodemailer.getTestMessageUrl(info);

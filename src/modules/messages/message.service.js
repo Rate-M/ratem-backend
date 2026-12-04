@@ -1,3 +1,4 @@
+const { hasBlock, blockedPeers } = require('../users/block.model');
 const mongoose = require('mongoose');
 const Match = require('../matches/match.model');
 const { availableAccount } = require('../users/account-status');
@@ -42,7 +43,7 @@ async function authorizeChat(userId, matchId) {
     _id: { $in: [match.userA, match.userB] },
     verificationStatus: 'approved', deletionRequestedAt: null, ...availableAccount(),
   });
-  if (available !== 2) fail('Conversación no disponible', 403);
+  if (available !== 2 || await hasBlock(match.userA, match.userB)) fail('Conversación no disponible', 403);
   return match;
 }
 
@@ -144,8 +145,9 @@ async function listConversations(userId, before) {
   }
 
   const member = new mongoose.Types.ObjectId(userId);
+  const blocked = await blockedPeers(userId);
   const rows = await Match.aggregate([
-    { $match: { status: 'active', $or: [{ userA: member }, { userB: member }] } },
+    { $match: { status: 'active', userA: { $nin: blocked }, userB: { $nin: blocked }, $or: [{ userA: member }, { userB: member }] } },
     { $lookup: {
       from: User.collection.name,
       localField: 'userA',

@@ -1,3 +1,4 @@
+const { hasBlock } = require('../users/block.model');
 const { getPublishedReviews } = require('../reviews/review.service');
 const {
   serializeProfile,
@@ -62,7 +63,11 @@ async function updatePhotos(req, res, next) {
 
 async function getPublic(req, res, next) {
   try {
-    const profile = await getPublicProfile(req.params.id);
+    const target = req.params.id;
+    if (/^[a-f0-9]{24}$/i.test(target) && await hasBlock(req.user.id, target)) {
+      return res.status(404).json({ message: 'Perfil no encontrado' });
+    }
+    const profile = await getPublicProfile(target);
     res.status(200).json({ ...serializePublicProfile(profile), ...await getPublishedReviews(req.params.id) });
   } catch (error) {
     next(error);

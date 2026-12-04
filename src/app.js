@@ -3,6 +3,7 @@ const path = require('node:path');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const { trustedOrigin, rejectOperators } = require('./middlewares/request-security');
 
 const app = express();
 
@@ -10,17 +11,24 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       imgSrc: ["'self'", 'data:', 'blob:'],
-      frameSrc: ["'self'", 'https://www.google.com/maps/embed/v1/'],
+      frameSrc: ["'self'", 'https://www.openstreetmap.org'],
     },
   },
 }));
-app.use(cors({ origin: process.env.CLIENT_URL }));
-app.use(express.json({
-  verify: (req, res, buffer) => {
-    req.rawBody = buffer;
-  },
-}));
-if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
+if (process.env.NODE_ENV !== 'test') {
+  app.use(morgan((tokens, req, res) => JSON.stringify({
+    timestamp: new Date().toISOString(),
+    event: 'http_request',
+    method: req.method,
+    route: req.route?.path?.toString() ?? null,
+    status: Number(tokens.status(req, res)) || null,
+    durationMs: Number(tokens['response-time'](req, res)) || 0,
+  })));
+}
+app.use(cors({ origin: [process.env.CLIENT_URL, process.env.FRONTEND_HTTPS_ORIGIN].filter(Boolean) }));
+app.use('/api', trustedOrigin);
+app.use(express.json());
+app.use('/api', rejectOperators);
 
 const authRoutes = require('./modules/auth/auth.routes');
 app.use('/api/auth', authRoutes);
@@ -99,8 +107,11 @@ app.use((err, req, res, next) => {
 });
 
 app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(err.status || 500).json({ message: err.message || 'Error interno' });
+  const status = err.status || 500;
+  if (status >= 500) {
+    console.error(JSON.stringify({ timestamp: new Date().toISOString(), event: 'http_error', status, type: err.name }));
+  }
+  res.status(status).json({ message: status >= 500 ? 'Error interno' : err.message });
 });
 
 module.exports = app;

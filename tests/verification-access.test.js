@@ -1,3 +1,4 @@
+jest.mock('../src/modules/users/block.model', () => ({ hasBlock: async () => false }));
 jest.mock('../src/modules/users/user.model', () => ({ findById: jest.fn() }));
 jest.mock('../src/modules/profiles/profile.model', () => ({ findOne: jest.fn() }));
 
@@ -109,7 +110,10 @@ test.each(['/api/auth/verification-status', '/api/profiles/me'])(
       const res = await request(app).get(path).set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(500);
       expect(Profile.findOne).not.toHaveBeenCalled();
-      expect(log).toHaveBeenCalledWith(error);
+      expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+        event: 'http_error', status: 500, type: 'Error',
+      });
+      expect(res.body).toEqual({ message: 'Error interno' });
     } finally {
       log.mockRestore();
     }

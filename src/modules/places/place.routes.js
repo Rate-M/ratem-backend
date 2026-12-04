@@ -1,4 +1,6 @@
 const { Router } = require('express');
+const rateLimit = require('express-rate-limit');
+const { searchAddress } = require('./address-search');
 const authenticate = require('../../middlewares/auth');
 const requireVerification = require('../../middlewares/require-verification');
 const Place = require('./place.model');
@@ -9,6 +11,23 @@ const router = Router();
 router.use(authenticate, requireVerification);
 
 router.get('/', search);
+router.post('/address-search', rateLimit({
+  windowMs: 60 * 1000,
+  limit: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Hiciste varias búsquedas. Intenta de nuevo en un minuto.' },
+}), async (req, res) => {
+  const address = typeof req.body?.address === 'string' ? req.body.address.trim().replace(/\s+/g, ' ') : '';
+  if (address.length < 5 || address.length > 200) {
+    return res.status(400).json({ message: 'Escribe una dirección con calle y ciudad.' });
+  }
+  try {
+    return res.json({ results: await searchAddress(address) });
+  } catch {
+    return res.status(503).json({ message: 'La búsqueda de direcciones está temporalmente ocupada. Intenta de nuevo.' });
+  }
+});
 router.post('/proposals', async (req, res, next) => {
   try {
     const { name, category, address, hours = '', latitude, longitude } = req.body ?? {};

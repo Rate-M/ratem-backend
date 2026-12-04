@@ -5,6 +5,7 @@ const schema = new mongoose.Schema({
   sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   recipient: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   placeId: { type: String, required() { return !this.manualPlace; } },
+  placeName: { type: String, maxlength: 100 },
   manualPlace: { type: String, trim: true, maxlength: 180 },
   coordinates: { type: [Number], required: true },
   startsAt: { type: Date, required: true },

@@ -1,3 +1,4 @@
+jest.mock('../src/modules/users/block.model', () => ({ hasBlock: async () => false }));
 jest.mock('../src/modules/users/user.model', () => ({ findById: jest.fn(), countDocuments: jest.fn() }));
 jest.mock('../src/modules/matches/match.model', () => ({ findOne: jest.fn() }));
 jest.mock('../src/modules/messages/message.model', () => ({ create: jest.fn(), findOne: jest.fn(), find: jest.fn() }));

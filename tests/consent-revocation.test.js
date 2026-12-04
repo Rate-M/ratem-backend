@@ -9,10 +9,15 @@ jest.mock('../src/modules/profiles/profile.model', () => ({
   updateMany: jest.fn(),
 }));
 
+jest.mock('../src/modules/verification/verification.model', () => ({
+  deleteMany: jest.fn(),
+}));
+
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const Consent = require('../src/modules/consents/consent.model');
 const Profile = require('../src/modules/profiles/profile.model');
+const Verification = require('../src/modules/verification/verification.model');
 
 process.env.JWT_SECRET = 'clave-exclusiva-para-pruebas';
 
@@ -57,6 +62,9 @@ test('Revocar el consentimiento biométrico no toca la ubicación', async () => 
 
   expect(res.status).toBe(200);
   expect(Profile.updateMany).not.toHaveBeenCalled();
+  expect(Verification.deleteMany).toHaveBeenCalledWith({
+    user: userId, provider: 'support', status: 'pending',
+  });
 });
 
 test.each(['biometric', 'location'])(

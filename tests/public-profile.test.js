@@ -1,3 +1,4 @@
+jest.mock('../src/modules/users/block.model', () => ({ hasBlock: async () => false }));
 jest.mock('../src/modules/reviews/review.service', () => ({
   getPublishedReviews: jest.fn(async () => ({ averageRating: null, reviewCount: 0, reviews: [] })),
 }));
@@ -105,7 +106,10 @@ test('Propaga errores de consulta', async () => {
   try {
     const res = await request(app).get(path).set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(500);
-    expect(log).toHaveBeenCalledWith(error);
+    expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+      event: 'http_error', status: 500, type: 'Error',
+    });
+    expect(res.body).toEqual({ message: 'Error interno' });
   } finally {
     log.mockRestore();
   }

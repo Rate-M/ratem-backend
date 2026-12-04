@@ -1,10 +1,19 @@
 const { Router } = require('express');
 const authenticate = require('../../middlewares/auth');
-const { start, webhook } = require('./verification.controller');
+const { uploadEvidence } = require('./evidence');
+const { start, current } = require('./verification.controller');
 
 const router = Router();
 
-router.post('/webhook', webhook);
-router.post('/sessions', authenticate, start);
+router.get('/sessions/current', authenticate, current);
+
+router.post('/sessions', authenticate, (req, res, next) => {
+  uploadEvidence(req, res, (error) => {
+    if (error?.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ message: 'Cada foto puede pesar hasta 2 MB.' });
+    }
+    return next(error);
+  });
+}, start);
 
 module.exports = router;

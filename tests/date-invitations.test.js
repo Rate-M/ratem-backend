@@ -76,6 +76,21 @@ test('guarda la invitación para ambos participantes solo con racha y lugar vál
     status: 'accepted', revision: 2, awaitingYourResponse: false,
   });
 
+  const community = await Place.create({
+    name: 'Café comunitario', category: 'cafe', source: 'community',
+    location: { type: 'Point', coordinates: [-103.44, 25.54] },
+  });
+  const communityPayload = { ...payload, placeId: String(community._id), startsAt };
+  await send(sender, communityPayload).expect(404);
+  await Place.updateOne({ _id: community._id }, { $set: { status: 'approved' } });
+  const communityInvite = await send(sender, communityPayload).expect(201);
+  expect(communityInvite.body).toMatchObject({
+    placeId: String(community._id),
+    placeName: 'Café comunitario',
+    placeCoordinates: [-103.44, 25.54],
+  });
+  expect((await DateInvitation.findById(communityInvite.body.id)).coordinates).toEqual([-103.44, 25.54]);
+
   const manual = await send(sender, { manualPlace: ' Café Central, Av. Juárez 120 ', startsAt }).expect(201);
   expect(manual.body).toMatchObject({ manualPlace: 'Café Central, Av. Juárez 120', status: 'pending' });
   expect(manual.body).not.toHaveProperty('placeId');

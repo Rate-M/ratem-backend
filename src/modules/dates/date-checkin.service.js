@@ -1,3 +1,4 @@
+const { hasBlock } = require('../users/block.model');
 const mongoose = require('mongoose');
 const Match = require('../matches/match.model');
 const Consent = require('../consents/consent.model');
@@ -86,7 +87,7 @@ async function findInvitation(userId, matchId, invitationId) {
     $or: [{ userA: userId }, { userB: userId }],
   }).lean();
 
-  if (!match) {
+  if (!match || await hasBlock(match.userA, match.userB)) {
     fail('Invitación no encontrada', 404);
   }
 

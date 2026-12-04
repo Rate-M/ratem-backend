@@ -1,3 +1,4 @@
+const { hasBlock, blockedPeers } = require('../users/block.model');
 const mongoose = require('mongoose');
 const Match = require('./match.model');
 const Swipe = require('../swipes/swipe.model');
@@ -16,7 +17,7 @@ async function ensureMutualMatch(from, to) {
   const [userA, userB] = [String(from).toLowerCase(), String(to).toLowerCase()].sort();
   if (userA === userB) return null;
   const reciprocal = await Swipe.exists({ from: to, to: from, action: 'like' });
-  if (!reciprocal) return null;
+  if (!reciprocal || await hasBlock(userA, userB)) return null;
 
   const available = await User.countDocuments({
     _id: { $in: [userA, userB] }, verificationStatus: 'approved', deletionRequestedAt: null, ...availableAccount(),
@@ -45,6 +46,11 @@ async function listMatches(userId, { before, unreadOnly = false } = {}) {
     throw error;
   }
   const filter = { status: 'active', $or: [{ userA: userId }, { userB: userId }] };
+  const blocked = await blockedPeers(userId);
+  if (blocked.length) {
+    filter.userA = { $nin: blocked };
+    filter.userB = { $nin: blocked };
+  }
   if (before) filter._id = { $lt: before };
   if (unreadOnly) filter.readBy = { $ne: userId };
   const rows = await Match.find(filter)

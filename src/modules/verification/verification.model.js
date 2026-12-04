@@ -21,6 +21,12 @@ const verificationSessionSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    documentType: { type: String, enum: ['ine', 'passport', 'driver_license'] },
+    evidence: {
+      type: new mongoose.Schema({ front: Buffer, back: Buffer, selfie: Buffer }, { _id: false }),
+      select: false,
+    },
+    evidenceExpiresAt: Date,
     supportReview: { type: Decision, default: null },
     status: {
       type: String,
@@ -43,6 +49,8 @@ verificationSessionSchema.index(
   { provider: 1, providerSessionId: 1 },
   { unique: true }
 );
+
+verificationSessionSchema.index({ evidenceExpiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.model(
   'VerificationSession',
