@@ -1,4 +1,5 @@
 const os = require('os');
+const { createHmac } = require('node:crypto');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const bcrypt = require('bcrypt');
@@ -10,6 +11,13 @@ const { encryptSecret, verifyCode } = require('../src/modules/auth/totp');
 const rfcSecret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 const password = 'PruebaOTP12345';
 let mongo;
+
+function rfcSecretCode(step) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const mac = createHmac('sha1', '12345678901234567890').update(counter).digest();
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'totp-integration-key';
@@ -45,18 +53,19 @@ test('Activa TOTP, invalida la sesión previa y consume un código de recuperaci
   await User.updateOne({ _id: user._id }, { mfaSetupSecret: encryptSecret(rfcSecret) });
 
   const currentTime = Date.now;
-  Date.now = () => 59_000;
+  const step = Math.floor(currentTime() / 30_000);
+  const initialCode = rfcSecretCode(step);
+  Date.now = () => step * 30_000 + 15_000;
   let activated;
   try {
-    // Issue a session with the same clock for both JWT checks and the TOTP vector.
     const session = await login().expect(200);
     activated = await client.post('/api/auth/mfa/enable')
-      .set('Authorization', `Bearer ${session.body.token}`).send({ code: '287082' }).expect(200);
+      .set('Authorization', `Bearer ${session.body.token}`).send({ code: initialCode }).expect(200);
     const pending = await login().expect(202);
     expect(pending.body.token).toBeUndefined();
-    await client.post('/api/auth/login/totp').send({ challenge: pending.body.challenge, code: '287082' }).expect(401);
-    Date.now = () => 89_000;
-    await client.post('/api/auth/login/totp').send({ challenge: pending.body.challenge, code: '359152' }).expect(200);
+    await client.post('/api/auth/login/totp').send({ challenge: pending.body.challenge, code: initialCode }).expect(401);
+    Date.now = () => (step + 1) * 30_000 + 15_000;
+    await client.post('/api/auth/login/totp').send({ challenge: pending.body.challenge, code: rfcSecretCode(step + 1) }).expect(200);
   } finally {
     Date.now = currentTime;
   }
