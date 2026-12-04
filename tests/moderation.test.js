@@ -167,3 +167,29 @@ test('soporte publica, retira y restaura lugares del catálogo', async () => {
   await client.patch(catalog + '/' + id).set('Authorization', auth(staff)).send({ status: 'approved' }).expect(200);
   expect((await search()).body.places).toMatchObject([{ _id: id }]);
 });
+
+
+test('el catálogo encuentra lugares lejanos aprobados sin pedir coordenadas', async () => {
+  const person = await User.create({
+    email: 'catalogo@example.test', passwordHash: 'hash', verificationStatus: 'approved',
+  });
+  const client = request(app);
+  const auth = 'Bearer ' + jwt.sign({ sub: String(person._id) }, process.env.JWT_SECRET);
+  const [far, hidden] = await Place.create([
+    { status: 'approved', name: 'Café Norte (Centro)' }, { status: 'pending', name: 'Café aún pendiente' },
+  ].map((data) => ({
+    ...data, category: 'cafe', source: 'community', address: 'Monterrey, Nuevo León',
+    location: { type: 'Point', coordinates: [-100.31, 25.68] },
+  })));
+  const base = '/api/places/community';
+  const near = await client.get(base).query({ lat: 25.54, lng: -103.44, category: 'cafe' })
+    .set('Authorization', auth).expect(200);
+  expect(near.body.places.map((place) => place._id)).not.toContain(String(far._id));
+  for (const q of ['cafe norte (centro)', 'nuevo leon']) {
+    const catalog = await client.get(base + '/catalog').query({ q, category: 'cafe' })
+      .set('Authorization', auth).expect(200);
+    expect(catalog.body.places).toMatchObject([{ _id: String(far._id) }]);
+  }
+  await client.get(base + '/' + far._id).set('Authorization', auth).expect(200);
+  await client.get(base + '/' + hidden._id).set('Authorization', auth).expect(404);
+});
