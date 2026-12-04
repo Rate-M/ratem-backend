@@ -62,11 +62,13 @@ else
   dependencies_changed=false
   if ! git diff --quiet "$previous" "$revision" -- package.json package-lock.json; then
     dependencies_changed=true
-    git show "$revision:package.json" > "$stage/package.json"
-    git show "$revision:package-lock.json" > "$stage/package-lock.json"
-    chown -R rateandrated:www-data "$stage"
-    (cd "$stage" && runuser -u rateandrated -- env PATH="$base/node/bin:/usr/bin:/bin" \
-      npm ci --omit=dev --no-audit --no-fund --cache "$stage/npm-cache")
+    chmod 711 "$stage"
+    mkdir "$stage/deps"
+    git show "$revision:package.json" > "$stage/deps/package.json"
+    git show "$revision:package-lock.json" > "$stage/deps/package-lock.json"
+    chown -R rateandrated:www-data "$stage/deps"
+    (cd "$stage/deps" && runuser -u rateandrated -- env PATH="$base/node/bin:/usr/bin:/bin" \
+      npm ci --omit=dev --no-audit --no-fund --cache "$stage/deps/npm-cache")
   fi
 
   rollback_backend() {
@@ -84,7 +86,7 @@ else
   git checkout --detach "$revision"
   if "$dependencies_changed"; then
     mv node_modules "$stage/previous-node-modules"
-    mv "$stage/node_modules" node_modules
+    mv "$stage/deps/node_modules" node_modules
   fi
   systemctl restart rateandrated.service
   curl --retry 8 --retry-delay 2 --retry-connrefused -fsS --max-time 8 \
