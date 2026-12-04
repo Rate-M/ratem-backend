@@ -4,6 +4,7 @@ const { body, validationResult } = require('express-validator');
 const { inviteSupport } = require('./support-invitation.service');
 const { Types } = require('mongoose');
 const Place = require('../places/place.model');
+const { uploadPlacePhotos, withPlacePhotos, roomForPhotos } = require('../places/place-photos');
 const { addressLookup, parseCommunityPlace } = require('../places/community-place');
 const Profile = require('../profiles/profile.model');
 const User = require('../users/user.model');
@@ -53,39 +54,63 @@ router.get('/places', async (req, res, next) => {
       filter.$or = [{ name: regex }, { address: regex }];
     }
     return res.json(await page(Place, filter,
-      'name category address hours location createdBy status createdAt moderation', number, 1));
+      'name category address hours location photos createdBy status createdAt moderation', number, 1));
   } catch (error) { next(error); }
 });
 
 router.post('/places/address-search', addressLookup);
 
-router.post('/places', async (req, res, next) => {
+router.post('/places', uploadPlacePhotos, async (req, res, next) => {
   try {
-    const data = parseCommunityPlace(req.body);
+    const body = req.body ?? {};
+    if (req.is('multipart/form-data')) {
+      for (const axis of ['latitude', 'longitude']) {
+        body[axis] = typeof body[axis] === 'string' && body[axis].trim() ? Number(body[axis]) : NaN;
+      }
+    }
+    const data = parseCommunityPlace(body);
     if (!data) return res.status(400).json({ message: 'Revisa los datos del lugar' });
     const at = new Date();
-    const place = await Place.create({
-      ...data, createdBy: req.user.id, status: 'approved',
+    const place = await withPlacePhotos(req.files, (photos) => Place.create({
+      ...data, photos, createdBy: req.user.id, status: 'approved',
       moderation: { actor: req.user.id, state: 'approved', note: 'Publicado por Soporte', at },
-    });
+    }));
     return res.status(201).json({ id: place._id, status: place.status });
   } catch (error) { next(error); }
 });
 
-router.patch('/places/:id', async (req, res, next) => {
+router.patch('/places/:id', uploadPlacePhotos, async (req, res, next) => {
   try {
     const { status, reason = '' } = req.body ?? {};
+    const count = req.files?.length ?? 0;
     if (!idPattern.test(req.params.id) || (typeof status !== 'string' || !Object.hasOwn(placeTransitions, status)) ||
-      typeof reason !== 'string' || reason.trim().length > 300 || (status !== 'approved' && !reason.trim())) {
+      (count && status !== 'approved') || typeof reason !== 'string' ||
+      reason.trim().length > 300 || (status !== 'approved' && !reason.trim())) {
       return res.status(400).json({ message: 'Decisión inválida' });
     }
     const decision = { actor: req.user.id, state: status, note: reason.trim(), at: new Date() };
-    const place = await Place.findOneAndUpdate(
-      { _id: req.params.id, source: 'community', status: { $in: placeTransitions[status] } },
-      { $set: { status, moderation: decision } },
-      { returnDocument: 'after', runValidators: true, projection: { status: 1, moderation: 1 } }
-    ).lean();
+    const place = await withPlacePhotos(req.files, (photos) => Place.findOneAndUpdate(
+      { _id: req.params.id, source: 'community', status: { $in: placeTransitions[status] }, ...roomForPhotos(count) },
+      { $set: { status, moderation: decision }, ...(count ? { $push: { photos: { $each: photos } } } : {}) },
+      { returnDocument: 'after', runValidators: true, projection: { status: 1, moderation: 1, photos: 1 } }
+    ).lean());
     if (!place) return res.status(409).json({ message: 'El lugar cambió de estado o no existe' });
+    return res.json(place);
+  } catch (error) { next(error); }
+});
+
+router.post('/places/:id/photos', uploadPlacePhotos, async (req, res, next) => {
+  try {
+    const count = req.files?.length ?? 0;
+    if (!idPattern.test(req.params.id) || !count) {
+      return res.status(400).json({ message: 'Selecciona las fotos del lugar.' });
+    }
+    const place = await withPlacePhotos(req.files, (photos) => Place.findOneAndUpdate(
+      { _id: req.params.id, source: 'community', status: 'approved', ...roomForPhotos(count) },
+      { $push: { photos: { $each: photos } } },
+      { returnDocument: 'after', projection: { photos: 1 } }
+    ).lean());
+    if (!place) return res.status(409).json({ message: 'El lugar no está publicado o ya alcanzó el límite de tres fotos.' });
     return res.json(place);
   } catch (error) { next(error); }
 });

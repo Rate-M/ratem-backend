@@ -1,5 +1,6 @@
 const { Router } = require('express');
 const { Types } = require('mongoose');
+const { placePhotoDirectory } = require('./place-photos');
 const { addressLookup, parseCommunityPlace } = require('./community-place');
 const authenticate = require('../../middlewares/auth');
 const requireVerification = require('../../middlewares/require-verification');
@@ -9,7 +10,7 @@ const { search, details } = require('./place.controller');
 const router = Router();
 const categories = ['cafe', 'parque', 'restaurante'];
 const approvedCommunity = { source: 'community', status: 'approved' };
-const communityFields = 'name category address hours location';
+const communityFields = 'name category address hours location photos';
 const isObjectId = (value) => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
 const accentGroups = { a: '[aáä]', e: '[eéë]', i: '[iíï]', o: '[oóö]', u: '[uúü]', n: '[nñ]' };
 
@@ -20,6 +21,23 @@ function catalogSearch(query) {
   ).join('');
   return new RegExp(pattern, 'i');
 }
+
+router.get('/community/:id/photos/:filename', async (req, res, next) => {
+  try {
+    const { id, filename } = req.params;
+    if (!isObjectId(id) || !/^[a-f0-9-]{36}\.(?:jpg|png)$/.test(filename) ||
+      !await Place.exists({ ...approvedCommunity, _id: id, photos: filename })) {
+      return res.sendStatus(404);
+    }
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.set('Cache-Control', 'no-cache');
+    return res.sendFile(filename, { root: placePhotoDirectory, cacheControl: false }, (error) => {
+      if (!error || res.headersSent) return;
+      if (error.status === 404) return res.sendStatus(404);
+      return next(error);
+    });
+  } catch (error) { next(error); }
+});
 
 router.use(authenticate, requireVerification);
 
