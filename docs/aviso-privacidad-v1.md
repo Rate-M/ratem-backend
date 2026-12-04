@@ -1,124 +1,132 @@
 # Aviso de privacidad de RateM
 
 Versión: 1.0
-Fecha de elaboración: 9 de octubre de 2026
-Estado: borrador para revisión; pendiente de completar antes de publicar.
+Fecha de actualización: 4 de diciembre de 2026
 
 ## 1. Responsable y contacto
 
 RateM es una aplicación de citas destinada exclusivamente a personas
 mayores de 18 años.
 
-Responsable del tratamiento: [PENDIENTE: nombre o razón social].
-Domicilio: [PENDIENTE].
-Correo para asuntos de privacidad: [PENDIENTE].
+Responsable del tratamiento: el equipo de RateM.
+Domicilio: Torreón, Coahuila, México.
+Correo para asuntos de privacidad: privacidad@ratem.com.
 
 ## 2. Información utilizada
 
 Para gestionar la cuenta y el perfil se utilizan:
 - Correo electrónico y contraseña almacenada mediante hash.
 - Nombre, biografía y fotografías de perfil.
-- Estado de verificación de la cuenta.
-- Registros de aceptación y revocación de consentimientos.
-- Fecha de nacimiento para calcular la edad y comprobar la mayoría de edad declarada.
+- Fecha de nacimiento para calcular la edad y comprobar la mayoría de edad.
 - Género, preferencias sobre quién deseas conocer y qué buscas.
 - Intereses y signo zodiacal, si decides proporcionarlos.
+- Estado de verificación de la cuenta.
+- Registros de aceptación y revocación de consentimientos.
 
-Las funciones planeadas podrán utilizar, previa información y autorización:
-- Ubicación del dispositivo.
-- Selfie e imágenes de la credencial para votar (INE).
-- Datos extraídos del documento y resultados de verificación.
-- Información biométrica derivada de la comparación facial.
+Para el funcionamiento de la aplicación también se utilizan:
+- Mensajes y fotos que envías en los chats.
+- Invitaciones a citas, registros de asistencia y reseñas.
+- Reportes que envías o que se presentan sobre tu cuenta.
+- Ubicación del dispositivo, solo si la autorizas.
 
-Los campos exactos de la INE y los datos biométricos utilizados deberán
-definirse con el proveedor antes de habilitar la verificación. No se
-solicitarán estos datos durante las pruebas actuales del sprint.
+Para verificar tu identidad se utilizan:
+- Una fotografía de tu credencial para votar (INE).
+- Una selfie tomada en el momento de la verificación.
 
 ## 3. Finalidades
 
-Los datos de cuenta y perfil permiten registrar usuarios, iniciar sesión,
-confirmar el correo, recuperar el acceso y mostrar el perfil.
+Los datos de cuenta y perfil permiten registrarte, iniciar sesión,
+confirmar tu correo, recuperar el acceso y mostrar tu perfil a otras personas.
 
-Los datos del perfil permiten describir tus intereses y preferencias.
-La fecha de nacimiento se conserva internamente; las respuestas del
-perfil muestran la edad calculada.
+La fecha de nacimiento se conserva internamente; en tu perfil solo se
+muestra la edad calculada.
 
-La verificación planeada busca comprobar identidad y mayoría de edad
-mediante una API externa que compare la selfie con la identificación.
+La INE y la selfie se usan únicamente para que el equipo de Soporte de
+RateM compruebe tu identidad y tu mayoría de edad. La revisión la hace una
+persona del equipo; no se utiliza reconocimiento facial automatizado ni
+se comparten estas imágenes con terceros.
 
-La ubicación se utilizará para filtrar personas cercanas y mostrar
-lugares en un mapa. No implica autorización para publicar la ubicación
-exacta de la persona.
+La ubicación se utiliza para mostrarte personas cercanas, registrar tu
+asistencia a una cita y mostrar lugares en un mapa. Tu ubicación exacta
+no se muestra a otras personas.
 
-No se incluyen finalidades publicitarias en esta versión.
+Los mensajes, reseñas y reportes se utilizan para prestar el servicio,
+atender reportes y mantener la seguridad de la comunidad.
 
-## 4. Visibilidad del perfil
+No se utilizan tus datos con fines publicitarios.
 
-El nombre, la biografía y las fotos están destinados a mostrarse en las
-funciones sociales de RateM.
+## 4. Visibilidad de tu información
 
-En el prototipo actual, las fotos subidas son accesibles mediante su URL
-sin iniciar sesión. Esta configuración debe revisarse antes del lanzamiento.
+El nombre, la edad, la biografía, los intereses y las fotos de perfil se
+muestran a otras personas usuarias de RateM. Si alguien tiene la URL de una
+foto de tu perfil, puede abrirla sin iniciar sesión.
 
-La INE, la selfie de verificación y sus resultados no estarán destinados
-a formar parte del perfil visible para otras personas.
+Los mensajes y las fotos del chat solo son visibles para las dos personas
+de la conversación. Una foto de «ver una vez» solo puede abrirla una vez
+quien la recibe.
+
+La INE, la selfie y el resultado de la verificación nunca forman parte de
+tu perfil visible.
+
+El equipo de Soporte puede consultar el contenido de un reporte, incluido
+el mensaje o la foto reportada, para resolverlo.
 
 ## 5. Consentimientos
 
-La biometría y la ubicación tendrán autorizaciones separadas. La aceptación
-de los términos no sustituye el consentimiento para estos tratamientos.
+La verificación de identidad y la ubicación tienen autorizaciones separadas.
+Aceptar los términos de uso no sustituye estas autorizaciones.
 
-Antes de habilitar la biometría se deberá presentar su finalidad y obtener
-el consentimiento expreso mediante un mecanismo autenticado.
+Puedes retirar el permiso de ubicación en Ajustes → Ubicación. Para revocar
+cualquier autorización, incluida la de verificación, también puedes escribir
+al correo de privacidad. Revocar la ubicación deshabilita las funciones que dependen de
+ella. Revocar la autorización de verificación elimina las imágenes de la INE
+y la selfie que aún estén guardadas. La revocación no tiene efectos
+retroactivos.
 
-Es posible solicitar la revocación mediante el contacto de privacidad.
-El backend también cuenta con operaciones autenticadas de revocación.
+## 6. Proveedores
 
-Revocar ubicación deshabilitará las funciones que dependan de ella.
-Las consecuencias de revocar biometría sobre la verificación están
-pendientes de definición. La revocación no tiene efectos retroactivos.
+RateM no vende ni comparte tus datos personales con terceros para sus
+propios fines. Para operar el servicio se apoya en:
+- Un servidor en la nube donde se alojan la aplicación, la base de datos
+  y los archivos.
+- Un servicio de correo electrónico para enviar avisos de la cuenta.
+- OpenStreetMap para mostrar mapas de los lugares.
 
-## 6. Proveedores y comunicaciones de datos
-
-Proveedor de verificación: [PENDIENTE].
-Países de procesamiento y almacenamiento: [PENDIENTE].
-Datos enviados y periodo de conservación del proveedor: [PENDIENTE].
-
-Antes de activar la API externa se deberá determinar si el proveedor
-actúa por cuenta de RateM o como tercero, y documentar las condiciones
-aplicables a la comunicación de datos.
-
-También se deberán identificar los proveedores de base de datos,
-alojamiento, mapas y correo usados en la versión publicada.
+Estos proveedores solo tratan la información necesaria para prestar su
+servicio a RateM.
 
 ## 7. Conservación y seguridad
 
-Periodos de conservación de cuentas, fotos, ubicación, documentos,
-resultados biométricos y respaldos: [PENDIENTE].
+- INE y selfie: se conservan hasta siete días desde el envío para que
+  Soporte las revise. Se eliminan al vencer ese plazo o si revocas tu
+  autorización, lo que ocurra primero. Solo se conserva la decisión.
+- Fotos de «ver una vez»: se eliminan siete días después de abrirse, a los
+  catorce días si nadie las abre, o treinta días después de un reporte.
+- Cuenta, perfil, fotos, mensajes y reseñas: se conservan mientras tengas
+  una cuenta activa.
+- Al solicitar la eliminación de tu cuenta, tus datos y archivos se borran
+  en un plazo máximo de treinta días.
 
-El prototipo guarda contraseñas mediante hash y utiliza tokens de sesión.
-Estas medidas no constituyen una garantía de seguridad absoluta.
-
-Antes de publicar se deberá definir la eliminación de datos y archivos,
-el control de acceso y el tratamiento de respaldos. Eliminar un registro
-de consentimiento no equivale a eliminar documentos o datos del proveedor.
+Las contraseñas se guardan mediante hash, las sesiones usan tokens con
+vencimiento y puedes activar la verificación en dos pasos. Ninguna medida
+garantiza una seguridad absoluta.
 
 ## 8. Derechos y solicitudes
 
-Puedes solicitar acceso, rectificación, cancelación u oposición al
-tratamiento de tus datos, así como revocar consentimientos o limitar su uso.
+Puedes solicitar el acceso, la rectificación, la cancelación u oposición
+al tratamiento de tus datos, así como revocar consentimientos o limitar
+su uso.
 
-Envía la solicitud al correo de privacidad, indicando el derecho que
-deseas ejercer y los datos necesarios para identificar tu cuenta.
-Se verificará tu identidad mediante un medio proporcional.
+Envía tu solicitud al correo de privacidad indicando el derecho que deseas
+ejercer y el correo de tu cuenta. Verificaremos tu identidad y responderemos
+en un plazo máximo de veinte días hábiles.
 
-Las solicitudes se atenderán conforme a los plazos y excepciones legales.
-El procedimiento y el contacto deben completarse antes de publicar.
+También puedes eliminar tu cuenta en Ajustes → Cuenta → Solicitar eliminación.
 
 ## 9. Cambios al aviso
 
-Las actualizaciones se publicarán en [PENDIENTE: URL del aviso].
-Cada versión indicará su fecha y número.
+Las actualizaciones se publicarán en la aplicación, en la pantalla de
+registro y en Ajustes. Cada versión indica su fecha y número.
 
-Los nuevos tratamientos se informarán antes de comenzar y se solicitará
-un nuevo consentimiento cuando corresponda.
+Si se agregan nuevos usos de tus datos, se te informará antes y se
+solicitará tu consentimiento cuando corresponda.
