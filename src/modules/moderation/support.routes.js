@@ -8,6 +8,7 @@ const { addressLookup, parseCommunityPlace } = require('../places/community-plac
 const Profile = require('../profiles/profile.model');
 const User = require('../users/user.model');
 const Verification = require('../verification/verification.model');
+const VerificationArchive = require('../verification/verification-archive.model');
 const { decideSupportVerification } = require('../verification/verification.service');
 const { slots } = require('../verification/evidence');
 const Consent = require('../consents/consent.model');
@@ -181,6 +182,14 @@ router.get('/verifications', async (req, res, next) => {
     }).select('email').lean();
     const emails = new Map(accounts.map((account) => [String(account._id), account.email]));
     for (const item of pending) item.email = emails.get(String(item.user));
+    const reviewed = result.items.filter((item) => item.provider === 'support' && item.supportReview);
+    if (reviewed.length) {
+      const archives = await VerificationArchive.find({
+        _id: { $in: reviewed.map((item) => item._id) }, expiresAt: { $gt: new Date() },
+      }).select('expiresAt').lean();
+      const expirations = new Map(archives.map((item) => [String(item._id), item.expiresAt]));
+      for (const item of reviewed) item.evidenceExpiresAt = expirations.get(String(item._id));
+    }
     res.set('Cache-Control', 'no-store');
     return res.json(result);
   } catch (error) { next(error); }
@@ -190,14 +199,16 @@ router.get('/verifications/:id/evidence/:slot', async (req, res, next) => {
   try {
     const { id, slot } = req.params;
     if (!idPattern.test(id) || !slots.includes(slot)) return res.sendStatus(404);
-    const session = await Verification.findOne({
-      _id: id, provider: 'support', status: 'pending', evidenceExpiresAt: { $gt: new Date() },
-    }).select('+evidence');
-    const photo = session?.evidence?.[slot];
-    if (!photo || String(session.user) === req.user.id || !await User.exists({ _id: session.user, deletionRequestedAt: null }) ||
+    const session = await Verification.findOne({ _id: id, provider: 'support' }).select('user status').lean();
+    if (!session || String(session.user) === req.user.id || !await User.exists({ _id: session.user, deletionRequestedAt: null }) ||
       !await Consent.exists({ user: session.user, type: 'biometric', version: CURRENT_VERSIONS.biometric, revokedAt: null })) {
       return res.sendStatus(404);
     }
+    const photoSource = session.status === 'pending'
+      ? await Verification.findOne({ _id: id, status: 'pending', evidenceExpiresAt: { $gt: new Date() } }).select('+evidence')
+      : await VerificationArchive.findOne({ _id: id, user: session.user, expiresAt: { $gt: new Date() } }).select('+evidence');
+    const photo = photoSource?.evidence?.[slot];
+    if (!photo) return res.sendStatus(404);
     return res.set('Cache-Control', 'private, no-store').type('jpeg').send(photo);
   } catch (error) { next(error); }
 });

@@ -1,4 +1,5 @@
 const Verification = require('../verification/verification.model');
+const VerificationArchive = require('../verification/verification-archive.model');
 const Consent = require('./consent.model');
 const { CURRENT_VERSIONS } = require('../../config/legal');
 const { clearLocation } = require('../profiles/profile.service');
@@ -59,6 +60,7 @@ async function revokeConsent(userId, type) {
 
   if (type === 'biometric') {
     await Verification.deleteMany({ user: userId, provider: 'support', status: 'pending' });
+    await VerificationArchive.deleteMany({ user: userId });
   }
   return result;
 }

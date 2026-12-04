@@ -5,6 +5,7 @@ jest.mock('../src/modules/users/user.model', () => ({ findOne: jest.fn(), delete
 jest.mock('../src/modules/profiles/profile.model', () => ({ findOne: jest.fn(), deleteMany: jest.fn() }));
 jest.mock('../src/modules/consents/consent.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/verification/verification.model', () => ({ deleteMany: jest.fn() }));
+jest.mock('../src/modules/verification/verification-archive.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/swipes/swipe.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/matches/match.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/messages/message.model', () => ({ deleteMany: jest.fn() }));
@@ -17,6 +18,7 @@ const User = require('../src/modules/users/user.model');
 const Profile = require('../src/modules/profiles/profile.model');
 const Consent = require('../src/modules/consents/consent.model');
 const Session = require('../src/modules/verification/verification.model');
+const VerificationArchive = require('../src/modules/verification/verification-archive.model');
 const Swipe = require('../src/modules/swipes/swipe.model');
 const Match = require('../src/modules/matches/match.model');
 const Message = require('../src/modules/messages/message.model');
@@ -72,6 +74,7 @@ beforeEach(async () => {
       { user: target, type: 'privacy' }, { user: target, type: 'biometric' },
       { user: target, type: 'location', revokedAt: new Date() }, { user: other, type: 'privacy' },
     ],
+    verificationArchives: [{ user: target }, { user: other }],
     sessions: [
       { user: target, status: 'pending' }, { user: target, status: 'approved' },
       { user: target, status: 'rejected' }, { user: other, status: 'approved' },
@@ -102,6 +105,7 @@ beforeEach(async () => {
   for (const [model, method, collection] of [
     [User, 'deleteOne', 'users'], [Profile, 'deleteMany', 'profiles'],
     [Consent, 'deleteMany', 'consents'], [Session, 'deleteMany', 'sessions'],
+    [VerificationArchive, 'deleteMany', 'verificationArchives'],
   ]) {
     model[method].mockImplementation(async (filter) => {
       state[collection] = state[collection].filter((row) => !matches(row, filter));
@@ -136,7 +140,7 @@ beforeEach(async () => {
 
 async function expectTargetDeleted() {
   expect(state.users.map((row) => row._id)).toEqual([other, active]);
-  for (const collection of ['profiles', 'consents', 'sessions']) {
+  for (const collection of ['profiles', 'consents', 'sessions', 'verificationArchives']) {
     expect(state[collection].some((row) => row.user === target)).toBe(false);
     expect(state[collection].some((row) => row.user === other)).toBe(true);
   }
@@ -155,11 +159,11 @@ test('Borra todos los datos y archivos del solicitante y conserva los de otras c
   await expectTargetDeleted();
 });
 
-test.each(['photos', 'profile', 'consents', 'sessions', 'swipes', 'messages', 'checkins', 'reviews', 'matches', 'user'])(
+test.each(['photos', 'profile', 'consents', 'sessions', 'verificationArchives', 'swipes', 'messages', 'checkins', 'reviews', 'matches', 'user'])(
   'Se recupera de un fallo en %s sin perder la solicitud', async (step) => {
     const operations = {
       photos: photos.deletePhotos, profile: Profile.deleteMany,
-      consents: Consent.deleteMany, sessions: Session.deleteMany,
+      consents: Consent.deleteMany, sessions: Session.deleteMany, verificationArchives: VerificationArchive.deleteMany,
       swipes: Swipe.deleteMany, messages: Message.deleteMany, checkins: DateCheckin.deleteMany,
       reviews: Review.deleteMany,
       matches: Match.deleteMany, user: User.deleteOne,

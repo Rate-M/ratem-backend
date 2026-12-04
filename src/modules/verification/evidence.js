@@ -3,7 +3,7 @@ const multer = require('multer');
 const slots = ['front', 'back', 'selfie'];
 const uploadEvidence = multer({
   storage: multer.memoryStorage(),
-  limits: { files: 3, fileSize: 2 * 1024 * 1024, fields: 1, fieldSize: 32 },
+  limits: { files: 3, fileSize: 2 * 1024 * 1024, fields: 2, fieldSize: 32 },
 }).fields(slots.map((name) => ({ name, maxCount: 1 })));
 
 function parseEvidence(type, files = {}) {

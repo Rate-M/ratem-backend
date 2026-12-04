@@ -7,6 +7,7 @@ jest.mock('../src/modules/users/user.model', () => ({
 jest.mock('../src/modules/profiles/profile.model', () => ({ findOne: jest.fn(), deleteMany: jest.fn() }));
 jest.mock('../src/modules/consents/consent.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/verification/verification.model', () => ({ deleteMany: jest.fn() }));
+jest.mock('../src/modules/verification/verification-archive.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/swipes/swipe.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/matches/match.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/messages/message.model', () => ({ deleteMany: jest.fn() }));
@@ -21,6 +22,7 @@ const User = require('../src/modules/users/user.model');
 const Profile = require('../src/modules/profiles/profile.model');
 const Consent = require('../src/modules/consents/consent.model');
 const Session = require('../src/modules/verification/verification.model');
+const VerificationArchive = require('../src/modules/verification/verification-archive.model');
 const Swipe = require('../src/modules/swipes/swipe.model');
 const Match = require('../src/modules/matches/match.model');
 const Message = require('../src/modules/messages/message.model');
@@ -109,6 +111,7 @@ test('El borrado elimina archivos y datos asociados antes del usuario', async ()
   Profile.deleteMany.mockImplementation(async () => order.push('profile'));
   Consent.deleteMany.mockImplementation(async () => order.push('consent'));
   Session.deleteMany.mockImplementation(async () => order.push('sessions'));
+  VerificationArchive.deleteMany.mockImplementation(async () => order.push('verification photos'));
   Swipe.deleteMany.mockImplementation(async () => order.push('swipes'));
   Message.deleteMany.mockImplementation(async () => order.push('messages'));
   DateCheckin.deleteMany.mockImplementation(async () => order.push('checkins'));
@@ -116,11 +119,11 @@ test('El borrado elimina archivos y datos asociados antes del usuario', async ()
   Match.deleteMany.mockImplementation(async () => order.push('matches'));
   User.deleteOne.mockImplementation(async () => order.push('user'));
   await processDeletion(userId);
-  expect(order).toEqual(['photos', 'profile', 'consent', 'sessions', 'swipes', 'messages', 'checkins', 'reviews', 'matches', 'user']);
+  expect(order).toEqual(['photos', 'profile', 'consent', 'sessions', 'verification photos', 'swipes', 'messages', 'checkins', 'reviews', 'matches', 'user']);
   expect(DateCheckin.deleteMany).toHaveBeenCalledWith({ participants: userId });
   expect(Review.deleteMany).toHaveBeenCalledWith({ $or: [{ author: userId }, { subject: userId }] });
   expect(deletePhotos).toHaveBeenCalledWith(['foto-1.png']);
-  for (const model of [Profile, Consent, Session]) {
+  for (const model of [Profile, Consent, Session, VerificationArchive]) {
     expect(model.deleteMany).toHaveBeenCalledWith({ user: userId });
   }
   expect(Swipe.deleteMany).toHaveBeenCalledWith({ $or: [{ from: userId }, { to: userId }] });

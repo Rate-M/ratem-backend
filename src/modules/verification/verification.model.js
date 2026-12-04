@@ -27,6 +27,7 @@ const verificationSessionSchema = new mongoose.Schema(
       select: false,
     },
     evidenceExpiresAt: Date,
+    retainAfterReview: Boolean,
     supportReview: { type: Decision, default: null },
     status: {
       type: String,
