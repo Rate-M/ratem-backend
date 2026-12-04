@@ -9,7 +9,7 @@ function verifyToken(token) {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     if (typeof payload.sub !== 'string' || !/^[a-f0-9]{24}$/i.test(payload.sub) ||
       !Number.isFinite(payload.exp)) throw new Error('JWT inválido');
-    return { userId: payload.sub.toLowerCase(), expiresAt: payload.exp * 1000 };
+    return { userId: payload.sub.toLowerCase(), expiresAt: payload.exp * 1000, mfaVersion: payload.mfaVersion };
   } catch {
     const error = new Error('Token inválido o expirado');
     error.status = 401;
@@ -56,7 +56,7 @@ function attachSocketServer(httpServer) {
     try {
       const identity = verifyToken(socket.handshake.auth?.token);
       const user = await User.findById(identity.userId);
-      if (!user || user.deletionRequestedAt || isSuspended(user) || user.verificationStatus !== 'approved') {
+      if (!user || (user.mfaVersion && user.mfaVersion !== identity.mfaVersion) || user.deletionRequestedAt || isSuspended(user) || user.verificationStatus !== 'approved') {
         const error = new Error('Cuenta no disponible para chat');
         error.status = 403;
         throw error;

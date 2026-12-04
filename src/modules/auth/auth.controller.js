@@ -1,6 +1,6 @@
 const { canInviteSupport } = require('../moderation/support-invitation.service');
 const { validationResult } = require('express-validator');
-const { registerUser, loginUser, forgotPassword, resetPassword, verifyEmail} = require('./auth.service');
+const { registerUser, loginUser, issueSession, forgotPassword, resetPassword, verifyEmail} = require('./auth.service');
 
 async function register(req, res, next) {
   const errors = validationResult(req);
@@ -20,6 +20,13 @@ async function register(req, res, next) {
   }
 }
 
+function loginPayload(user, token = issueSession(user)) {
+  return { token, user: {
+    id: user._id, email: user.email, role: user.role,
+    canInviteSupport: canInviteSupport(user), verificationStatus: user.verificationStatus,
+  } };
+}
+
 async function login(req, res, next) {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -27,17 +34,9 @@ async function login(req, res, next) {
   }
 
   try {
-    const { token, user } = await loginUser(req.body);
-    res.status(200).json({
-      token,
-      user: {
-        id: user._id,
-        email: user.email,
-        role: user.role,
-        canInviteSupport: canInviteSupport(user),
-        verificationStatus: user.verificationStatus,
-      },
-    });
+    const result = await loginUser(req.body);
+    if (result.mfaRequired) return res.status(202).json(result);
+    res.status(200).json(loginPayload(result.user, result.token));
   } catch (err) {
     if (err.suspension) return res.status(403).json(err.suspension);
     next(err);
@@ -99,4 +98,4 @@ async function getVerificationStatus(req, res, next) {
   }
 }
 
-module.exports = { register, login, forgotPasswordHandler, resetPasswordHandler, verifyEmailHandler, getVerificationStatus };
+module.exports = { loginPayload, register, login, forgotPasswordHandler, resetPasswordHandler, verifyEmailHandler, getVerificationStatus };

@@ -23,7 +23,7 @@ async function authenticate(req, res, next) {
 
   try {
     const account = await User.findById(payload.sub);
-    if (!account || account.deletionRequestedAt) {
+    if (!account || account.deletionRequestedAt || (account.mfaVersion && account.mfaVersion !== payload.mfaVersion)) {
       return res.status(401).json({ message: 'Cuenta no disponible' });
     }
     if (isSuspended(account)) {

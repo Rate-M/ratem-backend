@@ -22,7 +22,7 @@ try {
 connectDB()
   .then(() => {
     const server = createServer(app);
-    attachSocketServer(server);
+    app.set('socketServer', attachSocketServer(server));
     startStreakScheduler();
     server.listen(PORT, () => console.log(`API en http://localhost:${PORT}`));
   })
