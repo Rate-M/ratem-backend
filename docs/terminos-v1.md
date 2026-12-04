@@ -2,19 +2,13 @@
 
 Versión: 1.0
 Fecha de elaboración: 9 de octubre de 2026
-Estado: borrador para revisión; pendiente de completar antes de publicar.
 
-## 1. Servicio y responsable
+## 1. Servicio
 
 RateM es una aplicación de citas para conocer personas y consultar
 lugares para encuentros.
 
-Responsable del servicio: [PENDIENTE: nombre o razón social].
-Domicilio: [PENDIENTE].
-Contacto de soporte: [PENDIENTE].
-
-Al registrarte se deberán presentar estos términos y solicitar su
-aceptación. Las funciones disponibles dependerán de la versión publicada.
+Para registrarte, debes aceptar estos términos.
 
 ## 2. Edad y registro
 
@@ -23,8 +17,6 @@ El servicio está destinado exclusivamente a personas mayores de 18 años.
 Debes proporcionar información propia y veraz, mantenerla actualizada
 y proteger tus credenciales. No está permitido suplantar a otra persona
 ni utilizar identificaciones ajenas.
-
-Si detectas un acceso no autorizado, comunícalo al contacto de soporte.
 
 ## 3. Perfil y fotografías
 
@@ -40,22 +32,16 @@ Cada cuenta puede tener un perfil con:
 Solo debes subir imágenes y contenido que tengas derecho a utilizar.
 No publiques información privada de otras personas sin autorización.
 
-En el prototipo, las fotos son accesibles mediante su URL sin iniciar sesión.
-La configuración de visibilidad deberá definirse antes del lanzamiento.
+Si alguien tiene la URL de una foto de tu perfil, puede abrirla sin iniciar sesión.
 
 ## 4. Verificación de identidad
 
-Se planea integrar un proveedor externo para verificar identidad y
-mayoría de edad mediante una selfie y una credencial para votar (INE).
-
-Antes de habilitar esta función se informarán el proveedor, los datos
-utilizados, las condiciones y el consentimiento correspondiente.
+La verificación de identidad y mayoría de edad puede requerir una selfie
+y una credencial para votar (INE). El aviso de privacidad describe el
+tratamiento de estos datos.
 
 Una verificación puede presentar errores y no garantiza el comportamiento,
 las intenciones ni la seguridad de una persona.
-
-El procedimiento de revisión de resultados y la disponibilidad de
-alternativas de verificación están pendientes de definición.
 
 ## 5. Ubicación
 
@@ -95,13 +81,9 @@ contacta a los servicios de emergencia de tu localidad.
 
 ## 8. Reportes y medidas sobre cuentas
 
-Canal de reportes: [PENDIENTE].
-
-El equipo podrá revisar reportes y aplicar medidas proporcionales,
-como restricciones o suspensión, conforme al procedimiento que se publique.
-
-Los motivos, la comunicación de las medidas y el mecanismo para solicitar
-revisión deberán definirse antes del lanzamiento.
+Puedes reportar mensajes, perfiles, fotos y reseñas desde la aplicación.
+Soporte revisa los reportes y puede aplicar medidas proporcionales,
+como restricciones o suspensión.
 
 ## 9. Privacidad y consentimientos
 
@@ -115,23 +97,13 @@ la cuenta ni a eliminar todos los datos.
 
 ## 10. Cierre de cuenta
 
-Puedes solicitar el cierre de tu cuenta mediante [PENDIENTE: canal].
-
-El procedimiento de cierre y los periodos de conservación o eliminación
-se establecerán en coordinación con el aviso de privacidad.
+Puedes solicitar la eliminación de tu cuenta en Ajustes → Cuenta → Solicitar eliminación.
 
 ## 11. Disponibilidad y cambios
 
 El servicio puede presentar interrupciones por mantenimiento o fallas.
-La versión del sprint es un prototipo y algunas funciones están planeadas.
-
-Los cambios relevantes a estos términos se comunicarán mediante
-[PENDIENTE: canal], indicando su versión y fecha.
-Se solicitará una nueva aceptación cuando corresponda.
+Se solicitará una nueva aceptación de los términos cuando corresponda.
 
 ## 12. Derechos y controversias
 
 Estos términos no limitan los derechos que reconozca la legislación aplicable.
-
-Legislación, procedimiento de atención de controversias y autoridades
-competentes: [PENDIENTE de revisión según el responsable y la operación].
