@@ -221,7 +221,7 @@ moderationRoutes.patch('/users/:id/role', authorize(['admin']), async (req, res,
     };
     const account = await User.findOneAndUpdate(
       { ...filter, role: role === 'moderator' ? 'user' : 'moderator' },
-      { $set: { role }, $push: { roleHistory: { actor: req.user.id, role, at: new Date() } } },
+      { $set: { role, canInviteSupport: false }, $push: { roleHistory: { actor: req.user.id, role, at: new Date() } } },
       { returnDocument: 'after', runValidators: true, projection: { role: 1 } }
     ).lean();
     if (!account && !await User.exists({ ...filter, role })) {

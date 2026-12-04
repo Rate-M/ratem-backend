@@ -3,13 +3,13 @@ const Consent = require('./consent.model');
 const { CURRENT_VERSIONS } = require('../../config/legal');
 const { clearLocation } = require('../profiles/profile.service');
 
-async function recordConsents(userId, types = ['privacy', 'terms']) {
+async function recordConsents(userId, types = ['privacy', 'terms'], session) {
   const docs = types.map((type) => ({
     user: userId,
     type,
     version: CURRENT_VERSIONS[type],
   }));
-  return Consent.insertMany(docs);
+  return session ? Consent.insertMany(docs, { session }) : Consent.insertMany(docs);
 }
 
 function validateOptionalType(type) {
