@@ -1,3 +1,4 @@
+const { canInviteSupport } = require('../moderation/support-invitation.service');
 const { validationResult } = require('express-validator');
 const { registerUser, loginUser, forgotPassword, resetPassword, verifyEmail} = require('./auth.service');
 
@@ -33,6 +34,7 @@ async function login(req, res, next) {
         id: user._id,
         email: user.email,
         role: user.role,
+        canInviteSupport: canInviteSupport(user),
         verificationStatus: user.verificationStatus,
       },
     });

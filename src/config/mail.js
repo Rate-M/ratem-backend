@@ -81,4 +81,17 @@ async function sendPasswordResetEmail(email, token) {
     if (preview) console.log('Correo de recuperación de prueba:', preview);
 }
 
-module.exports = { getTransporter, sendVerificationEmail, sendPasswordResetEmail };
+async function sendSupportInvitation(email, token) {
+    const base = process.env.CLIENT_URL || 'http://localhost:5173';
+    const link = new URL('/activar-soporte', base);
+    link.hash = token;
+    const mailer = await getTransporter();
+    await mailer.sendMail({
+        from: sender(),
+        to: email,
+        subject: 'Activa tu acceso a Soporte de Rate&Rated',
+        text: `Te invitaron al equipo de Soporte de Rate&Rated. Elige tu contraseña en ${link.href}. El enlace vence en 24 horas y se puede usar una vez. Si no esperabas esta invitación, ignora este correo.`,
+    });
+}
+
+module.exports = { getTransporter, sendVerificationEmail, sendPasswordResetEmail, sendSupportInvitation };

@@ -41,6 +41,7 @@ const userSchema = new mongoose.Schema(
       enum: ['user', 'moderator', 'admin'],
       default: 'user',
     },
+    canInviteSupport: { type: Boolean, default: false },
     underWatch: { type: Boolean, default: false },
     suspendedUntil: { type: Date, default: null },
     suspendedPermanently: { type: Boolean, default: false },

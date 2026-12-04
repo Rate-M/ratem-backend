@@ -1,6 +1,7 @@
 const { Router } = require('express');
 const { body } = require('express-validator');
 const rateLimit = require('express-rate-limit');
+const { acceptSupportInvitation } = require('../moderation/support-invitation.service');
 const authenticate = require('../../middlewares/auth');
 const {
   register,
@@ -70,6 +71,13 @@ router.post(
   ],
   resetPasswordHandler
 );
+router.post('/support-invitations/accept', loginLimiter, async (req, res, next) => {
+  try {
+    await acceptSupportInvitation(req.body ?? {});
+    res.status(201).json({ message: 'Tu cuenta de Soporte está activa.' });
+  } catch (error) { next(error); }
+});
+
 router.get('/verify-email', verifyEmailHandler);
 router.get('/verification-status', authenticate, getVerificationStatus);
 

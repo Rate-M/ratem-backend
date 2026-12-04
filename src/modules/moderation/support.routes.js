@@ -1,4 +1,7 @@
 const { Router } = require('express');
+const rateLimit = require('express-rate-limit');
+const { body, validationResult } = require('express-validator');
+const { inviteSupport } = require('./support-invitation.service');
 const { Types } = require('mongoose');
 const Place = require('../places/place.model');
 const Profile = require('../profiles/profile.model');
@@ -119,6 +122,20 @@ router.patch('/users/:id/status', async (req, res, next) => {
     const decision = parseAccountAction(req.body, req.account.role);
     const account = await applyAccountAction(req.params.id, req.user.id, decision);
     return res.json(account);
+  } catch (error) { next(error); }
+});
+
+router.post('/support-invitations', rateLimit({
+  windowMs: 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Espera un minuto antes de enviar más invitaciones.' },
+}), body('email').isString().trim().isLength({ max: 254 }).isEmail().normalizeEmail(), async (req, res, next) => {
+  if (!validationResult(req).isEmpty()) return res.status(400).json({ message: 'Escribe un correo válido.' });
+  try {
+    await inviteSupport(req.account, req.body.email);
+    res.status(201).json({ message: 'Invitación enviada. El enlace vence en 24 horas.' });
   } catch (error) { next(error); }
 });
 
