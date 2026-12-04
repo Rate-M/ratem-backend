@@ -53,6 +53,10 @@ test('solo soporte ve el mensaje reportado y solo administración cambia su rol'
   const detailPath = path + '/' + created.body.id;
   const detail = await client.get(detailPath).set('Authorization', auth(staff)).expect(200);
   expect(detail.body.content).toMatchObject({ text: 'reportado' });
+  expect(detail.body.reportedAccount).toEqual({
+    email: sender.email, status: 'active', verificationStatus: 'approved',
+    createdAt: sender.createdAt.toISOString(), priorReports: 0,
+  });
   expect(JSON.stringify(detail.body)).not.toContain('privado');
   const action = await client.patch(detailPath).set('Authorization', auth(staff))
     .send({ status: 'resolved', note: 'Revisado' }).expect(200);
@@ -103,6 +107,11 @@ test('publica propuestas aprobadas, aplica suspensiones y exporta las decisiones
 
   const userPath = '/api/moderation/users/' + person._id + '/status';
   await client.patch(userPath).set('Authorization', auth(staff)).send({ action: 'suspend', days: 7, reason: '=1+1' }).expect(200);
+  const suspended = await client.get('/api/auth/verification-status')
+    .set('Authorization', auth(person)).expect(403);
+  expect(suspended.body).toMatchObject({ code: 'ACCOUNT_SUSPENDED', permanent: false });
+  expect(suspended.body.message).toContain('suspendida hasta');
+  expect(Date.parse(suspended.body.suspendedUntil)).toBeGreaterThan(Date.now());
   await client.get('/api/places/community?lat=25.54&lng=-103.44').set('Authorization', auth(person)).expect(403);
   expect((await client.get('/api/moderation/users?status=suspended').set('Authorization', auth(staff)).expect(200))
     .body.items).toMatchObject([{ _id: String(person._id), status: 'suspended' }]);
@@ -130,4 +139,31 @@ test('publica propuestas aprobadas, aplica suspensiones y exporta las decisiones
   expect(csv.headers['access-control-expose-headers']).toContain('X-Next-Page');
   expect(csv.text).toContain("'=1+1");
   expect(csv.text).not.toContain('Consultado en el proveedor');
+});
+
+test('soporte publica, retira y restaura lugares del catálogo', async () => {
+  const [staff, person] = await User.insertMany(['moderator', 'user'].map((role) => ({
+    role, email: 'place-' + role + '@example.com', passwordHash: 'hash',
+    emailVerified: true, verificationStatus: 'approved',
+  })));
+  const auth = (user) => 'Bearer ' + jwt.sign({ sub: String(user._id) }, process.env.JWT_SECRET);
+  const client = request(app);
+  const catalog = '/api/moderation/places';
+  const data = { name: 'Parque de Soporte', address: 'Calle 10, Torreón', category: 'parque', latitude: 25.54, longitude: -103.44 };
+  await client.post(catalog).set('Authorization', auth(person)).send(data).expect(403);
+  await client.post(catalog).set('Authorization', auth(staff)).send({ ...data, latitude: 100 }).expect(400);
+  const { body: { id } } = await client.post(catalog).set('Authorization', auth(staff)).send(data).expect(201);
+  const search = () => client.get('/api/places/community?lat=25.54&lng=-103.44&category=parque')
+    .set('Authorization', auth(person)).expect(200);
+  expect((await search()).body.places).toMatchObject([{ _id: id }]);
+
+  const remove = { status: 'removed', reason: 'Lugar cerrado temporalmente' };
+  await client.patch(catalog + '/' + id).set('Authorization', auth(person)).send(remove).expect(403);
+  await client.patch(catalog + '/' + id).set('Authorization', auth(staff)).send(remove).expect(200);
+  expect((await search()).body.places).toEqual([]);
+  expect((await client.get(catalog + '?status=removed').set('Authorization', auth(staff)).expect(200)).body.items)
+    .toMatchObject([{ _id: id, status: 'removed', moderation: { actor: String(staff._id), note: remove.reason } }]);
+  await client.patch(catalog + '/' + id).set('Authorization', auth(staff)).send(remove).expect(409);
+  await client.patch(catalog + '/' + id).set('Authorization', auth(staff)).send({ status: 'approved' }).expect(200);
+  expect((await search()).body.places).toMatchObject([{ _id: id }]);
 });

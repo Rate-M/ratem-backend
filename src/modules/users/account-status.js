@@ -9,4 +9,19 @@ function availableAccount(now = new Date()) {
   };
 }
 
-module.exports = { isSuspended, availableAccount };
+function suspensionDetails(account) {
+  const permanent = Boolean(account.suspendedPermanently);
+  const suspendedUntil = permanent ? null : account.suspendedUntil;
+  const end = suspendedUntil?.toLocaleString('es-MX', {
+    timeZone: 'America/Monterrey', dateStyle: 'long', timeStyle: 'short',
+  });
+  return {
+    code: 'ACCOUNT_SUSPENDED',
+    message: permanent ? 'Tu cuenta está suspendida permanentemente.' :
+      `Tu cuenta está suspendida hasta el ${end} (hora de Monterrey).`,
+    suspendedUntil,
+    permanent,
+  };
+}
+
+module.exports = { isSuspended, availableAccount, suspensionDetails };

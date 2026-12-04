@@ -4,6 +4,7 @@ const { body, validationResult } = require('express-validator');
 const { inviteSupport } = require('./support-invitation.service');
 const { Types } = require('mongoose');
 const Place = require('../places/place.model');
+const { addressLookup, parseCommunityPlace } = require('../places/community-place');
 const Profile = require('../profiles/profile.model');
 const User = require('../users/user.model');
 const Verification = require('../verification/verification.model');
@@ -17,7 +18,8 @@ const { parseAccountAction, applyAccountAction } = require('./account-action');
 
 const router = Router();
 const idPattern = /^[a-f0-9]{24}$/i;
-const placeStatuses = ['pending', 'approved', 'rejected'];
+const placeTransitions = { approved: ['pending', 'removed'], rejected: ['pending'], removed: ['approved'] };
+const placeStatuses = ['pending', ...Object.keys(placeTransitions)];
 const accountStatuses = ['active', 'watch', 'suspended'];
 const verificationStatuses = ['pending', 'approved', 'rejected', 'expired'];
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -54,20 +56,35 @@ router.get('/places', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.post('/places/address-search', addressLookup);
+
+router.post('/places', async (req, res, next) => {
+  try {
+    const data = parseCommunityPlace(req.body);
+    if (!data) return res.status(400).json({ message: 'Revisa los datos del lugar' });
+    const at = new Date();
+    const place = await Place.create({
+      ...data, createdBy: req.user.id, status: 'approved',
+      moderation: { actor: req.user.id, state: 'approved', note: 'Publicado por Soporte', at },
+    });
+    return res.status(201).json({ id: place._id, status: place.status });
+  } catch (error) { next(error); }
+});
+
 router.patch('/places/:id', async (req, res, next) => {
   try {
     const { status, reason = '' } = req.body ?? {};
-    if (!idPattern.test(req.params.id) || !['approved', 'rejected'].includes(status) ||
-      typeof reason !== 'string' || reason.trim().length > 300 || (status === 'rejected' && !reason.trim())) {
+    if (!idPattern.test(req.params.id) || (typeof status !== 'string' || !Object.hasOwn(placeTransitions, status)) ||
+      typeof reason !== 'string' || reason.trim().length > 300 || (status !== 'approved' && !reason.trim())) {
       return res.status(400).json({ message: 'Decisión inválida' });
     }
     const decision = { actor: req.user.id, state: status, note: reason.trim(), at: new Date() };
     const place = await Place.findOneAndUpdate(
-      { _id: req.params.id, source: 'community', status: 'pending' },
+      { _id: req.params.id, source: 'community', status: { $in: placeTransitions[status] } },
       { $set: { status, moderation: decision } },
       { returnDocument: 'after', runValidators: true, projection: { status: 1, moderation: 1 } }
     ).lean();
-    if (!place) return res.status(409).json({ message: 'La propuesta ya no está pendiente o no existe' });
+    if (!place) return res.status(409).json({ message: 'El lugar cambió de estado o no existe' });
     return res.json(place);
   } catch (error) { next(error); }
 });

@@ -9,6 +9,7 @@ const Place = require('../places/place.model');
 const { availableAccount } = require('../users/account-status');
 const User = require('../users/user.model');
 const DateInvitation = require('./date-invitation.model');
+const { getDateCheckinSettings } = require('../../config/date-checkin');
 
 const router = Router();
 router.use(authenticate, requireVerification);
@@ -35,6 +36,17 @@ function parseFutureDate(value) {
   return date.getTime() > Date.now() && date.toISOString() === value ? date : null;
 }
 
+function activeInvitationFilter(match, now = Date.now()) {
+  return {
+    match,
+    $or: [
+      { status: 'pending' },
+      { status: 'accepted', confirmedAt: null,
+        startsAt: { $gte: new Date(now - getDateCheckinSettings().windowMinutes * 60_000) } },
+    ],
+  };
+}
+
 function serialize(invitation, userId) {
   return {
     id: invitation._id,
@@ -47,6 +59,7 @@ function serialize(invitation, userId) {
     note: invitation.note,
     status: invitation.status,
     revision: invitation.revision ?? 0,
+    ...(invitation.reviewsPublishedAt ? { reviewsComplete: true } : {}),
     awaitingYourResponse: invitation.status === 'pending' &&
       String(invitation.proposedBy ?? invitation.sender) !== userId,
     createdAt: invitation.createdAt,
@@ -90,10 +103,19 @@ router.post('/:matchId/invitations', async (req, res, next) => {
       };
     }
 
-    const invitation = await DateInvitation.create({
-      match: context.match._id, sender: req.user.id, recipient: context.other,
-      ...location, startsAt: start, note: note.trim(),
+    const invitation = await Match.db.transaction(async (session) => {
+      // Serialize simultaneous invitations for the same match.
+      const lock = await Match.updateOne({ _id: context.match._id, status: 'active' },
+        { $inc: { invitationRevision: 1 } }, { session, timestamps: false });
+      if (!lock.matchedCount) return null;
+      if (await DateInvitation.exists(activeInvitationFilter(context.match._id)).session(session)) return null;
+      const [created] = await DateInvitation.create([{
+        match: context.match._id, sender: req.user.id, recipient: context.other,
+        ...location, startsAt: start, note: note.trim(),
+      }], { session });
+      return created;
     });
+    if (!invitation) return res.status(409).json({ message: 'Ya hay una invitación pendiente o una cita activa en este chat.' });
     return res.status(201).json(serialize(invitation, req.user.id));
   } catch (error) { next(error); }
 });
@@ -112,6 +134,7 @@ router.get('/:matchId/invitations', async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     return res.json({
       invitations: page.map((row) => serialize(row, req.user.id)),
+      hasActiveInvitation: !!await DateInvitation.exists(activeInvitationFilter(context.match._id)),
       nextCursor: rows.length > 50 ? String(page[49]._id) : null,
     });
   } catch (error) { next(error); }

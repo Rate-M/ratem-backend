@@ -1,4 +1,4 @@
-const { isSuspended } = require('../modules/users/account-status');
+const { isSuspended, suspensionDetails } = require('../modules/users/account-status');
 const jwt = require('jsonwebtoken');
 const User = require('../modules/users/user.model');
 
@@ -23,11 +23,11 @@ async function authenticate(req, res, next) {
 
   try {
     const account = await User.findById(payload.sub);
-    if (!account || account.deletionRequestedAt) {
+    if (!account || account.deletionRequestedAt || (account.mfaVersion && account.mfaVersion !== payload.mfaVersion)) {
       return res.status(401).json({ message: 'Cuenta no disponible' });
     }
     if (isSuspended(account)) {
-      return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'Tu cuenta está suspendida' });
+      return res.status(403).json(suspensionDetails(account));
     }
     req.account = account;
     req.user = { id: payload.sub, role: account.role };

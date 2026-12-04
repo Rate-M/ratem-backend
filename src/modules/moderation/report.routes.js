@@ -9,7 +9,7 @@ const Profile = require('../profiles/profile.model');
 const Review = require('../reviews/review.model');
 const DateInvitation = require('../dates/date-invitation.model');
 const Report = require('./report.model');
-const { availableAccount } = require('../users/account-status');
+const { availableAccount, isSuspended } = require('../users/account-status');
 const { blockUser } = require('../users/block.model');
 const User = require('../users/user.model');
 
@@ -159,7 +159,23 @@ moderationRoutes.get('/reports/:id', async (req, res, next) => {
       const profile = await Profile.findOne({ user: report.reportedUser }).select('name bio').lean();
       if (profile) content = { name: profile.name, bio: profile.bio };
     }
-    return res.json({ ...metadata(report), content, audit: report.audit, sanction: report.sanction ?? null });
+    const [account, profile, priorReports] = await Promise.all([
+      User.findOne({ _id: report.reportedUser, deletionRequestedAt: null })
+        .select('email verificationStatus underWatch suspendedUntil suspendedPermanently createdAt').lean(),
+      Profile.findOne({ user: report.reportedUser }).select('name').lean(),
+      Report.countDocuments({ reportedUser: report.reportedUser, createdAt: { $lt: report.createdAt } }),
+    ]);
+    const reportedAccount = account ? {
+      email: account.email,
+      status: isSuspended(account) ? 'suspended' : account.underWatch ? 'watch' : 'active',
+      verificationStatus: account.verificationStatus,
+      createdAt: account.createdAt,
+      priorReports,
+    } : null;
+    return res.json({
+      ...metadata(report), reportedUserName: profile?.name ?? null, reportedAccount,
+      content, audit: report.audit, sanction: report.sanction ?? null,
+    });
   } catch (error) { next(error); }
 });
 

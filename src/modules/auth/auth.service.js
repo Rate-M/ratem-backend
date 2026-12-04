@@ -1,4 +1,5 @@
-const { isSuspended } = require('../users/account-status');
+const { startLoginChallenge } = require('./mfa.service');
+const { isSuspended, suspensionDetails } = require('../users/account-status');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -59,18 +60,20 @@ async function loginUser({ email, password }) {
   if (!match) throw genericError;
 
   if (isSuspended(user)) {
-    const error = new Error('Tu cuenta está suspendida');
-    error.status = 403;
-    throw error;
+    const suspension = suspensionDetails(user);
+    throw Object.assign(new Error(suspension.message), { status: 403, suspension });
   }
 
-  const token = jwt.sign(
-    { sub: user._id.toString(), role: user.role },
+  if (user.mfaEnabled) return startLoginChallenge(user);
+  return { token: issueSession(user), user };
+}
+
+function issueSession(user) {
+  return jwt.sign(
+    { sub: user._id.toString(), role: user.role, ...(user.mfaVersion ? { mfaVersion: user.mfaVersion } : {}) },
     process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN }
   );
-
-  return { token, user };
 }
 
 async function forgotPassword({ email }) {
@@ -110,6 +113,11 @@ async function resetPassword({ token, password }) {
   user.passwordHash = await bcrypt.hash(password, 10);
   user.passwordResetTokenHash = null;
   user.passwordResetExpires = null;
+  user.mfaChallenge = null;
+  user.mfaChallengeExpires = null;
+  user.mfaAttempts = null;
+  user.mfaSetupSecret = null;
+  user.mfaSetupExpires = null;
   await user.save();
 }
 async function verifyEmail(token) {
@@ -144,4 +152,4 @@ async function verifyEmail(token) {
   return user;
 }
 
-module.exports = { registerUser, loginUser, forgotPassword, resetPassword, verifyEmail };
+module.exports = { registerUser, loginUser, issueSession, forgotPassword, resetPassword, verifyEmail };
