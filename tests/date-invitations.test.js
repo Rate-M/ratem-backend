@@ -1,6 +1,6 @@
 const os = require('os');
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const app = require('../src/app');
@@ -14,7 +14,7 @@ let server;
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'date-invitation-test';
-  server = await MongoMemoryServer.create();
+  server = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(server.getUri(), { runtimeAdapters: { os } });
   await Promise.all([User.init(), Match.init(), Place.init(), DateInvitation.init(), Review.init()]);
 }, 600000);
@@ -45,10 +45,13 @@ test('guarda la invitación para ambos participantes solo con racha y lugar vál
     expiresAt: new Date(Date.now() + 3600000),
     location: { type: 'Point', coordinates: [-103.44, 25.54] },
   });
-  const sent = await send(sender).expect(201);
+  const concurrent = await Promise.all([send(sender), send(sender)]);
+  expect(concurrent.map(({ status }) => status).sort()).toEqual([201, 409]);
+  const sent = concurrent.find(({ status }) => status === 201);
   expect(sent.body).toMatchObject({ direction: 'sent', status: 'pending', note: 'Hola' });
   expect(sent.body).not.toHaveProperty('coordinates');
   const received = await request(app).get(path).set('Authorization', authorization(recipient)).expect(200);
+  expect(received.body.hasActiveInvitation).toBe(true);
   expect(received.body.invitations).toEqual([{
     ...sent.body, direction: 'received', awaitingYourResponse: true,
   }]);
@@ -83,6 +86,8 @@ test('guarda la invitación para ambos participantes solo con racha y lugar vál
   const communityPayload = { ...payload, placeId: String(community._id), startsAt };
   await send(sender, communityPayload).expect(404);
   await Place.updateOne({ _id: community._id }, { $set: { status: 'approved' } });
+  await send(sender, communityPayload).expect(409);
+  await DateInvitation.updateOne({ _id: sent.body.id }, { $set: { confirmedAt: new Date() } });
   const communityInvite = await send(sender, communityPayload).expect(201);
   expect(communityInvite.body).toMatchObject({
     placeId: String(community._id),
@@ -91,6 +96,7 @@ test('guarda la invitación para ambos participantes solo con racha y lugar vál
   });
   expect((await DateInvitation.findById(communityInvite.body.id)).coordinates).toEqual([-103.44, 25.54]);
 
+  await reply(recipient, { action: 'decline', revision: 0 }, communityInvite.body.id).expect(200);
   const manual = await send(sender, { manualPlace: ' Café Central, Av. Juárez 120 ', startsAt }).expect(201);
   expect(manual.body).toMatchObject({ manualPlace: 'Café Central, Av. Juárez 120', status: 'pending' });
   expect(manual.body).not.toHaveProperty('placeId');
@@ -98,6 +104,7 @@ test('guarda la invitación para ambos participantes solo con racha y lugar vál
   const manualAccepted = await reply(recipient, { action: 'accept', revision: 0 }, manual.body.id).expect(200);
   expect(manualAccepted.body).toMatchObject({ manualPlace: 'Café Central, Av. Juárez 120', status: 'accepted' });
 
+  await DateInvitation.updateOne({ _id: manual.body.id }, { $set: { startsAt: new Date(Date.now() - 86_400_000) } });
   const second = await send(sender).expect(201);
   const declined = await reply(recipient, { action: 'decline', revision: 0 }, second.body.id).expect(200);
   expect(declined.body).toMatchObject({ status: 'declined', revision: 1, awaitingYourResponse: false });

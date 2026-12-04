@@ -5,6 +5,7 @@ const matchSchema = new mongoose.Schema({
   userB: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   status: { type: String, enum: ['active', 'ended'], default: 'active' },
   // El match es también el aviso persistente de ambos: no hay escrituras separadas.
+  invitationRevision: { type: Number, default: 0 },
   readBy: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: [] },
   chatReadThrough: {
     userA: { type: mongoose.Schema.Types.ObjectId, default: null },
