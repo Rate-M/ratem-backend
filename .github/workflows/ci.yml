@@ -1,5 +1,8 @@
 name: CI
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -18,3 +21,19 @@ jobs:
         with:
           name: cobertura-jest
           path: coverage/
+      - name: Deploy to production
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_HOST:?Configure DEPLOY_HOST}" "${DEPLOY_HOST_KEY:?Configure DEPLOY_HOST_KEY}" "${DEPLOY_KEY:?Configure DEPLOY_KEY}"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          printf '%s %s\n' "$DEPLOY_HOST" "$DEPLOY_HOST_KEY" > "$ssh_dir/known_hosts"
+          ssh -n -T -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -i "$ssh_dir/key" -o UserKnownHostsFile="$ssh_dir/known_hosts" -o StrictHostKeyChecking=yes "root@$DEPLOY_HOST" "deploy $GITHUB_SHA"
