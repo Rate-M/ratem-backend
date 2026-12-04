@@ -59,6 +59,7 @@ function serialize(invitation, userId) {
     note: invitation.note,
     status: invitation.status,
     revision: invitation.revision ?? 0,
+    ...(invitation.reviewsPublishedAt ? { reviewsComplete: true } : {}),
     awaitingYourResponse: invitation.status === 'pending' &&
       String(invitation.proposedBy ?? invitation.sender) !== userId,
     createdAt: invitation.createdAt,

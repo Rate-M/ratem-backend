@@ -126,6 +126,9 @@ test('publica ambas reseñas cuando los dos califican y conserva las reseñas un
 
   const first = await submit(a, 5, 'Buena conversación').expect(201);
   expect(first.body.status).toBe('hidden');
+  const list = () => request(app).get('/api/matches/' + match._id + '/invitations')
+    .set('Authorization', auth(a)).expect(200);
+  expect((await list()).body.invitations[0]).not.toHaveProperty('reviewsComplete');
   const before = await request(app).get(path).set('Authorization', auth(b)).expect(200);
   expect(before.body.otherReview).toBeNull();
   const { getPublishedReviews } = require('../src/modules/reviews/review.service');
@@ -133,6 +136,7 @@ test('publica ambas reseñas cuando los dos califican y conserva las reseñas un
 
   const second = await submit(b, 4, 'Muy puntual').expect(201);
   expect(second.body.status).toBe('published');
+  expect((await list()).body.invitations[0].reviewsComplete).toBe(true);
   const after = await request(app).get(path).set('Authorization', auth(a)).expect(200);
   expect(after.body.yourReview.publishedAt).toBe(second.body.publishedAt);
   expect(after.body.otherReview.comment).toBe('Muy puntual');
