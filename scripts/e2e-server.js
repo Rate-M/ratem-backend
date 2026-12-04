@@ -62,6 +62,10 @@ async function start() {
     name: 'Café de prueba', category: 'cafe', address: 'Dir. de prueba',
     source: 'community', status: 'approved', location,
   });
+  await Place.create({
+    name: 'Mirador lejano', category: 'parque', address: 'Monterrey, Nuevo León',
+    source: 'community', status: 'approved', location: { type: 'Point', coordinates: [-100.31, 25.68] },
+  });
   await Place.init();
   await Profile.create({
     user: first._id, name: 'Cuenta de prueba', birthDate: '1995-06-05',
