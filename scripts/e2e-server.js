@@ -21,7 +21,9 @@ if (process.env.RATEM_LOCAL_SMTP === 'true') {
   }
 }
 
+const { createServer } = require('node:http');
 const app = require('../src/app');
+const { attachSocketServer } = require('../src/realtime/socket');
 const User = require('../src/modules/users/user.model');
 const Place = require('../src/modules/places/place.model');
 const Profile = require('../src/modules/profiles/profile.model');
@@ -30,6 +32,12 @@ const DateInvitation = require('../src/modules/dates/date-invitation.model');
 
 let replica;
 let server;
+// Igual que src/server.js: el chat en tiempo real necesita Socket.IO sobre el mismo servidor HTTP.
+function listen() {
+  const httpServer = createServer(app);
+  app.set('socketServer', attachSocketServer(httpServer));
+  return httpServer.listen(apiPort, '127.0.0.1');
+}
 async function stop() {
   server?.close();
   await mongoose.disconnect();
@@ -39,7 +47,7 @@ async function stop() {
 async function start() {
   if (process.env.RATEM_LOCAL_EXISTING_MONGO) {
     await mongoose.connect(process.env.RATEM_LOCAL_EXISTING_MONGO, { runtimeAdapters: { os } });
-    server = app.listen(apiPort, '127.0.0.1');
+    server = listen();
     return;
   }
 
@@ -78,7 +86,7 @@ async function start() {
     placeId: String(place._id), placeName: place.name, coordinates: location.coordinates,
     startsAt: new Date(),
   });
-  server = app.listen(apiPort, '127.0.0.1');
+  server = listen();
 }
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

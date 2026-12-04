@@ -10,7 +10,7 @@ jest.mock('../src/modules/verification/verification.model', () => ({ deleteMany:
 jest.mock('../src/modules/verification/verification-archive.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/swipes/swipe.model', () => ({ deleteMany: jest.fn() }));
 jest.mock('../src/modules/matches/match.model', () => ({ deleteMany: jest.fn() }));
-jest.mock('../src/modules/messages/message.model', () => ({ deleteMany: jest.fn() }));
+jest.mock('../src/modules/messages/message.model', () => ({ deleteMany: jest.fn(), find: jest.fn() }));
 jest.mock('../src/modules/profiles/photo.service', () => ({
   deletePhotos: jest.fn(), uploadDirectory: '/tmp/ratem-deletion-test',
 }));
@@ -41,6 +41,7 @@ const endpoint = '/api/users/me/deletion-requests';
 
 beforeEach(() => {
   jest.resetAllMocks();
+  Message.find.mockReturnValue({ select: () => ({ lean: async () => [] }) });
   User.findById.mockResolvedValue({ _id: userId, passwordHash });
   User.findOneAndUpdate.mockResolvedValue({ _id: userId });
   User.findOne.mockResolvedValue({ _id: userId, deletionRequestedAt: new Date() });

@@ -24,12 +24,29 @@ function serializeMessage(message) {
     clientMessageId: message.clientMessageId,
     text: message.text,
     createdAt: message.createdAt,
+    ...(message.photo || message.viewOnce ? { photo: true } : {}),
+    ...(message.viewOnce ? { viewOnce: {
+      opened: Boolean(message.viewedAt),
+      expired: !message.photo && !message.viewedAt,
+    } } : {}),
     ...(message.reply?.messageId ? { reply: {
       messageId: message.reply.messageId,
       senderId: message.reply.senderId,
       text: message.reply.text,
     } } : {}),
   };
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+// Plazos de conservación de las fotos de una vez (ver message-photos.js para la purga).
+const VIEW_ONCE_UNOPENED_DAYS = 14;
+const VIEW_ONCE_OPENED_DAYS = 7;
+const VIEW_ONCE_REPORTED_DAYS = 30;
+
+function quotedSummary(quoted) {
+  if (quoted.text) return quoted.text;
+  if (quoted.viewOnce) return 'Foto de una vez';
+  return quoted.photo ? 'Foto' : '';
 }
 
 async function authorizeChat(userId, matchId) {
@@ -47,24 +64,32 @@ async function authorizeChat(userId, matchId) {
   return match;
 }
 
-async function sendMessage(userId, data) {
+// Guarda el mensaje y devuelve el documento; con photo, el texto es un pie opcional.
+async function storeMessage(userId, data, photo) {
+  const viewOnce = photo && (data?.viewOnce === true || data?.viewOnce === 'true');
+  const textValid = typeof data?.text === 'string' && data.text.length <= 2000 && (photo || data.text.trim());
   if (!data || typeof data !== 'object' || Array.isArray(data) ||
-    Object.keys(data).some((key) => !['matchId', 'clientMessageId', 'text', 'replyTo'].includes(key)) ||
+    Object.keys(data).some((key) => !['matchId', 'clientMessageId', 'text', 'replyTo', ...(photo ? ['viewOnce'] : [])].includes(key)) ||
+    (photo && data.viewOnce !== undefined && !['true', 'false', true, false].includes(data.viewOnce)) ||
     typeof data.clientMessageId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(data.clientMessageId) ||
     (data.replyTo !== undefined && !validId(data.replyTo)) ||
-    typeof data.text !== 'string' || !data.text.trim() || data.text.length > 2000) {
-    fail('Envía matchId, clientMessageId y un texto de entre 1 y 2000 caracteres', 400);
+    !(textValid || (photo && data.text === undefined))) {
+    fail(photo
+      ? 'Envía clientMessageId y, si quieres, un texto de hasta 2000 caracteres con la foto'
+      : 'Envía matchId, clientMessageId y un texto de entre 1 y 2000 caracteres', 400);
   }
   const match = await authorizeChat(userId, data.matchId);
   const recipient = String(match.userA) === userId ? match.userB : match.userA;
   const fields = {
     match: match._id, sender: userId, recipient,
-    clientMessageId: data.clientMessageId, text: data.text.trim(),
+    clientMessageId: data.clientMessageId, text: (data.text ?? '').trim(),
+    ...(photo ? { photo } : {}),
+    ...(viewOnce ? { viewOnce: true, photoPurgeAt: new Date(Date.now() + VIEW_ONCE_UNOPENED_DAYS * DAY) } : {}),
   };
   if (data.replyTo) {
-    const quoted = await Message.findOne({ _id: data.replyTo, match: match._id }).select('sender text').lean();
+    const quoted = await Message.findOne({ _id: data.replyTo, match: match._id }).select('sender text photo viewOnce').lean();
     if (!quoted) fail('El mensaje que quieres responder no existe en esta conversación', 404);
-    fields.reply = { messageId: quoted._id, senderId: quoted.sender, text: quoted.text.slice(0, 240) };
+    fields.reply = { messageId: quoted._id, senderId: quoted.sender, text: quotedSummary(quoted).slice(0, 240) };
   }
   let message;
   try {
@@ -75,9 +100,45 @@ async function sendMessage(userId, data) {
       match: match._id, sender: userId, clientMessageId: data.clientMessageId,
     });
     if (!message) throw error;
-    if (message.text !== fields.text || String(message.reply?.messageId ?? '') !== String(fields.reply?.messageId ?? '')) fail('El identificador ya corresponde a otro mensaje', 409);
+    if (message.text !== fields.text || Boolean(message.photo) !== Boolean(photo) ||
+      Boolean(message.viewOnce) !== Boolean(viewOnce) ||
+      String(message.reply?.messageId ?? '') !== String(fields.reply?.messageId ?? '')) fail('El identificador ya corresponde a otro mensaje', 409);
   }
-  return serializeMessage(message);
+  return message;
+}
+
+async function sendMessage(userId, data) {
+  return serializeMessage(await storeMessage(userId, data));
+}
+
+// Devuelve el archivo a servir. Una foto de una vez se marca como abierta antes de entregarla,
+// de forma atómica, para que dos peticiones simultáneas no la muestren dos veces.
+async function getMessagePhoto(userId, matchId, messageId) {
+  if (!validId(messageId)) fail('Foto no encontrada', 404);
+  const match = await authorizeChat(userId, matchId);
+  const message = await Message.findOne({ _id: messageId, match: match._id })
+    .select('photo viewOnce viewedAt recipient').lean();
+  if (!message || (!message.photo && !message.viewOnce)) fail('Foto no encontrada', 404);
+  if (!message.viewOnce) return { filename: message.photo };
+  if (String(message.recipient) !== String(userId)) fail('Solo quien recibe una foto de una vez puede abrirla', 403);
+  if (message.viewedAt) fail('Ya abriste esta foto', 410);
+  if (!message.photo) fail('Esta foto caducó sin abrirse', 410);
+  const now = new Date();
+  const opened = await Message.findOneAndUpdate(
+    { _id: message._id, recipient: userId, viewOnce: true, viewedAt: null, photo: { $exists: true } },
+    { $set: { viewedAt: now, photoPurgeAt: new Date(now.getTime() + VIEW_ONCE_OPENED_DAYS * DAY) } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!opened) fail('Ya abriste esta foto', 410);
+  return { filename: opened.photo, opened: serializeMessage(opened) };
+}
+
+// Al reportar una foto de una vez se conserva más tiempo para que Soporte pueda revisarla.
+async function retainReportedPhoto(messageId) {
+  await Message.updateOne(
+    { _id: messageId, viewOnce: true, photo: { $exists: true } },
+    { $max: { photoPurgeAt: new Date(Date.now() + VIEW_ONCE_REPORTED_DAYS * DAY) } },
+  );
 }
 
 async function getHistory(userId, matchId, before) {
@@ -189,4 +250,4 @@ async function listConversations(userId, before) {
   };
 }
 
-module.exports = { sendMessage, getHistory, listConversations, markChatRead };
+module.exports = { sendMessage, storeMessage, serializeMessage, getMessagePhoto, retainReportedPhoto, getHistory, listConversations, markChatRead };

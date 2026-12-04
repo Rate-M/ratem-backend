@@ -11,6 +11,7 @@ const Review = require('../reviews/review.model');
 const Match = require('../matches/match.model');
 const Message = require('../messages/message.model');
 const { deletePhotos } = require('../profiles/photo.service');
+const { deleteMessagePhotos } = require('../messages/message-photos');
 
 async function requestDeletion(userId, password) {
   const user = await User.findById(userId);
@@ -57,6 +58,10 @@ async function processDeletion(userId) {
   await VerificationSession.deleteMany({ user: userId });
   await VerificationArchive.deleteMany({ user: userId });
   await Swipe.deleteMany({ $or: [{ from: userId }, { to: userId }] });
+  const chatPhotos = await Message.find({ $or: [{ sender: userId }, { recipient: userId }], photo: { $exists: true } })
+    .select('photo').lean();
+  // Los archivos se borran antes que los mensajes para poder reintentar si falla el disco.
+  await deleteMessagePhotos(chatPhotos.map((message) => message.photo));
   await Message.deleteMany({ $or: [{ sender: userId }, { recipient: userId }] });
   await DateCheckin.deleteMany({ participants: userId });
   await Review.deleteMany({ $or: [{ author: userId }, { subject: userId }] });
