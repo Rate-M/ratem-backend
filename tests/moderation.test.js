@@ -53,6 +53,10 @@ test('solo soporte ve el mensaje reportado y solo administración cambia su rol'
   const detailPath = path + '/' + created.body.id;
   const detail = await client.get(detailPath).set('Authorization', auth(staff)).expect(200);
   expect(detail.body.content).toMatchObject({ text: 'reportado' });
+  expect(detail.body.reportedAccount).toEqual({
+    email: sender.email, status: 'active', verificationStatus: 'approved',
+    createdAt: sender.createdAt.toISOString(), priorReports: 0,
+  });
   expect(JSON.stringify(detail.body)).not.toContain('privado');
   const action = await client.patch(detailPath).set('Authorization', auth(staff))
     .send({ status: 'resolved', note: 'Revisado' }).expect(200);
