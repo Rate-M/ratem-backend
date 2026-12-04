@@ -1,30 +1,32 @@
+const Verification = require('./verification.model');
+const { parseEvidence } = require('./evidence');
 const {
   serializeSession,
   startVerification,
-  handleWebhook,
 } = require('./verification.service');
 
 async function start(req, res, next) {
   try {
-    const { session, created } = await startVerification(req.user.id);
+    const type = req.body?.documentType;
+    const evidence = parseEvidence(type, req.files);
+    const { session, created } = await startVerification(req.user.id, type, evidence);
     res.status(created ? 201 : 200).json(serializeSession(session));
   } catch (error) {
     next(error);
   }
 }
 
-async function webhook(req, res, next) {
+async function current(req, res, next) {
   try {
-    await handleWebhook({
-      rawBody: req.rawBody,
-      headers: req.headers,
-      body: req.body,
+    const accountStatus = req.account.verificationStatus;
+    const pending = accountStatus === 'pending' && await Verification.exists({
+      user: req.user.id, provider: 'support', status: 'pending', evidenceExpiresAt: { $gt: new Date() },
     });
-
-    res.status(200).json({ received: true });
+    res.set('Cache-Control', 'no-store');
+    res.json({ status: pending ? 'pending' : ['approved', 'rejected'].includes(accountStatus) ? accountStatus : 'idle' });
   } catch (error) {
     next(error);
   }
 }
 
-module.exports = { start, webhook };
+module.exports = { start, current };

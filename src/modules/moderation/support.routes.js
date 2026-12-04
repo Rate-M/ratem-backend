@@ -4,6 +4,10 @@ const Place = require('../places/place.model');
 const Profile = require('../profiles/profile.model');
 const User = require('../users/user.model');
 const Verification = require('../verification/verification.model');
+const { decideSupportVerification } = require('../verification/verification.service');
+const { slots } = require('../verification/evidence');
+const Consent = require('../consents/consent.model');
+const { CURRENT_VERSIONS } = require('../../config/legal');
 const Report = require('./report.model');
 
 const { parseAccountAction, applyAccountAction } = require('./account-action');
@@ -135,20 +139,50 @@ router.get('/verifications', async (req, res, next) => {
       filter.$or = [{ user: { $in: ids } }];
       if (idPattern.test(term)) filter.$or.push({ _id: term }, { user: term });
     }
-    return res.json(await page(Verification, filter,
-      'user provider status providerStatus decidedAt createdAt supportReview', number, 1));
+    const result = await page(Verification, filter,
+      'user provider status providerStatus decidedAt createdAt supportReview documentType evidenceExpiresAt', number, 1);
+    const pending = result.items.filter((item) => item.provider === 'support' && item.status === 'pending');
+    const accounts = await User.find({
+      _id: { $in: pending.map((item) => item.user) }, deletionRequestedAt: null,
+    }).select('email').lean();
+    const emails = new Map(accounts.map((account) => [String(account._id), account.email]));
+    for (const item of pending) item.email = emails.get(String(item.user));
+    res.set('Cache-Control', 'no-store');
+    return res.json(result);
+  } catch (error) { next(error); }
+});
+
+router.get('/verifications/:id/evidence/:slot', async (req, res, next) => {
+  try {
+    const { id, slot } = req.params;
+    if (!idPattern.test(id) || !slots.includes(slot)) return res.sendStatus(404);
+    const session = await Verification.findOne({
+      _id: id, provider: 'support', status: 'pending', evidenceExpiresAt: { $gt: new Date() },
+    }).select('+evidence');
+    const photo = session?.evidence?.[slot];
+    if (!photo || String(session.user) === req.user.id || !await User.exists({ _id: session.user, deletionRequestedAt: null }) ||
+      !await Consent.exists({ user: session.user, type: 'biometric', version: CURRENT_VERSIONS.biometric, revokedAt: null })) {
+      return res.sendStatus(404);
+    }
+    return res.set('Cache-Control', 'private, no-store').type('jpeg').send(photo);
   } catch (error) { next(error); }
 });
 
 router.patch('/verifications/:id/review', async (req, res, next) => {
   try {
-    const { note } = req.body ?? {};
+    const { note, status } = req.body ?? {};
     if (!idPattern.test(req.params.id) || typeof note !== 'string' || !note.trim() || note.trim().length > 300) {
       return res.status(400).json({ message: 'Nota de revisión inválida' });
     }
+    if (status !== undefined) {
+      if (!['approved', 'rejected'].includes(status)) {
+        return res.status(400).json({ message: 'Selecciona aprobar o rechazar la verificación' });
+      }
+      return res.json(await decideSupportVerification(req.params.id, req.user.id, status, note.trim()));
+    }
     const review = { actor: req.user.id, state: 'reviewed', note: note.trim(), at: new Date() };
     const session = await Verification.findOneAndUpdate(
-      { _id: req.params.id, supportReview: null }, { $set: { supportReview: review } },
+      { _id: req.params.id, supportReview: null, provider: { $ne: 'support' } }, { $set: { supportReview: review } },
       { returnDocument: 'after', runValidators: true, projection: { status: 1, supportReview: 1 } }
     ).lean();
     if (!session) return res.status(409).json({ message: 'La sesión ya fue revisada o no existe' });

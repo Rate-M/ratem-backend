@@ -41,6 +41,7 @@ function serialize(invitation, userId) {
     matchId: invitation.match,
     direction: String(invitation.sender) === userId ? 'sent' : 'received',
     placeId: invitation.placeId,
+    ...(invitation.placeName ? { placeName: invitation.placeName, placeCoordinates: invitation.coordinates } : {}),
     ...(invitation.manualPlace ? { manualPlace: invitation.manualPlace } : {}),
     startsAt: invitation.startsAt,
     note: invitation.note,
@@ -79,11 +80,14 @@ router.post('/:matchId/invitations', async (req, res, next) => {
     if (manualPlace !== undefined) {
       location = { manualPlace: manualPlace.trim(), coordinates: [] };
     } else {
-      const place = await Place.findOne({
-        googlePlaceId: placeId, status: 'approved', expiresAt: { $gt: new Date() },
-      }).lean();
+      const sources = [{ googlePlaceId: placeId, source: 'google', expiresAt: { $gt: new Date() } }];
+      if (validId(placeId)) sources.unshift({ _id: placeId, source: 'community' });
+      const place = await Place.findOne({ status: 'approved', $or: sources }).lean();
       if (!place) return res.status(404).json({ message: 'Lugar no encontrado' });
-      location = { placeId, coordinates: place.location.coordinates };
+      location = {
+        placeId, coordinates: place.location.coordinates,
+        ...(place.source === 'community' ? { placeName: place.name } : {}),
+      };
     }
 
     const invitation = await DateInvitation.create({

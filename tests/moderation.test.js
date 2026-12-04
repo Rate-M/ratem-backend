@@ -71,6 +71,22 @@ test('publica propuestas aprobadas, aplica suspensiones y exporta las decisiones
   })));
   const auth = (user) => 'Bearer ' + jwt.sign({ sub: String(user._id) }, process.env.JWT_SECRET);
   const client = request(app);
+  const addressLookup = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ features: [{
+      geometry: { type: 'Point', coordinates: [-103.44, 25.54] },
+      properties: { street: 'Av. de prueba', housenumber: '123', city: 'Torreón' },
+    }] }),
+  });
+  try {
+    await client.post('/api/places/address-search').set('Authorization', auth(person))
+      .send({ address: 'Av. de prueba 123, Torreón' })
+      .expect(200, { results: [{ label: 'Av. de prueba 123, Torreón', latitude: 25.54, longitude: -103.44 }] });
+    expect(addressLookup).toHaveBeenCalledTimes(1);
+  } finally {
+    addressLookup.mockRestore();
+  }
+
   const search = () => client.get('/api/places/community?lat=25.54&lng=-103.44').set('Authorization', auth(staff));
 
   const proposed = await client.post('/api/places/proposals').set('Authorization', auth(person)).send({

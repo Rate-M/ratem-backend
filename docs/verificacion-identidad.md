@@ -1,3 +1,5 @@
+> Documento histórico del flujo anterior. La implementación actual se describe en [Verificación de identidad por Soporte](verificacion-identidad-soporte.md).
+
 # Verificación de identidad — RM-32
 
 El usuario inicia con `verificationStatus: pending`. Los estados admitidos

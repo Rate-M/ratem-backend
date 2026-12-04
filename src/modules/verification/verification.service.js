@@ -1,7 +1,8 @@
+const { randomUUID } = require('node:crypto');
 const User = require('../users/user.model');
 const Consent = require('../consents/consent.model');
-const VerificationSession = require('./verification.model');
 const { CURRENT_VERSIONS } = require('../../config/legal');
+const VerificationSession = require('./verification.model');
 const { getProvider } = require('./providers');
 const { applyVerificationRules } = require('./verification.rules');
 
@@ -27,59 +28,38 @@ function serializeSession(session) {
   };
 }
 
-async function startVerification(userId) {
-  const user = await User.findById(userId);
-
-  if (!user) {
-    fail('Usuario no encontrado', 404);
-  }
-
-  if (user.verificationStatus === 'approved') {
-    fail('Tu identidad ya fue verificada', 409);
-  }
-
-  const consent = await Consent.findOne({
-    user: userId,
-    type: 'biometric',
-    version: CURRENT_VERSIONS.biometric,
-    revokedAt: null,
-  });
-
-  if (!consent) {
-    fail(
-      'Debes otorgar el consentimiento biométrico antes de verificar tu identidad',
-      403
+async function startVerification(userId, documentType, evidence) {
+  return VerificationSession.db.transaction(async (transaction) => {
+    // The account write serializes requests and decisions for the same user.
+    const account = await User.findOneAndUpdate(
+      { _id: userId, deletionRequestedAt: null, verificationStatus: { $ne: 'approved' } },
+      { $set: { verificationStatus: 'pending' } },
+      { session: transaction }
     );
-  }
+    if (!account) fail('La cuenta no admite otra verificación', 409);
 
-  const pending = await VerificationSession.findOne({
-    user: userId,
-    status: 'pending',
+    if (!await Consent.exists({
+      user: userId, type: 'biometric', version: CURRENT_VERSIONS.biometric, revokedAt: null,
+    }).session(transaction)) fail('Autoriza primero la revisión de tus fotos.', 403);
+
+    const pending = await VerificationSession.findOne({
+      user: userId, provider: 'support', status: 'pending',
+    }).session(transaction);
+    if (pending?.evidenceExpiresAt > new Date()) return { session: pending, created: false };
+    if (pending) {
+      pending.documentType = documentType;
+      pending.evidence = evidence;
+      pending.evidenceExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      await pending.save({ session: transaction });
+      return { session: pending, created: false };
+    }
+
+    const [session] = await VerificationSession.create([{
+      user: userId, provider: 'support', providerSessionId: randomUUID(), documentType, evidence,
+      evidenceExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    }], { session: transaction });
+    return { session, created: true };
   });
-
-  if (pending) {
-    return { session: pending, created: false };
-  }
-
-  const provider = getProvider();
-  const { providerSessionId, verificationUrl } =
-    await provider.createSession({ userId });
-
-  const session = await VerificationSession.create({
-    user: userId,
-    provider: provider.name,
-    providerSessionId,
-    verificationUrl,
-  });
-
-  if (user.verificationStatus === 'rejected') {
-    await User.updateOne(
-      { _id: userId },
-      { $set: { verificationStatus: 'pending' } }
-    );
-  }
-
-  return { session, created: true };
 }
 
 async function handleWebhook({ rawBody, headers, body }) {
@@ -131,4 +111,34 @@ async function handleWebhook({ rawBody, headers, body }) {
   }
 }
 
-module.exports = { serializeSession, startVerification, handleWebhook };
+async function decideSupportVerification(id, actor, status, note) {
+  return VerificationSession.db.transaction(async (transaction) => {
+    const session = await VerificationSession.findOne({
+      _id: id, provider: 'support', status: 'pending', evidenceExpiresAt: { $gt: new Date() },
+    }).session(transaction);
+    if (!session) fail('La solicitud ya fue resuelta o no existe', 409);
+    if (String(session.user) === actor) fail('No puedes verificar tu propia cuenta', 403);
+
+    if (!await Consent.exists({
+      user: session.user, type: 'biometric', version: CURRENT_VERSIONS.biometric, revokedAt: null,
+    }).session(transaction)) fail('La autorización ya no está vigente.', 409);
+
+    const account = await User.updateOne(
+      { _id: session.user, deletionRequestedAt: null, verificationStatus: 'pending' },
+      { $set: { verificationStatus: status } },
+      { session: transaction }
+    );
+    if (!account.matchedCount) fail('La cuenta no tiene una verificación pendiente', 409);
+
+    session.status = status;
+    session.decidedAt = new Date();
+    session.supportReview = { actor, state: status, note, at: session.decidedAt };
+    session.evidence = undefined;
+    session.evidenceExpiresAt = undefined;
+    session.markModified('evidence');
+    await session.save({ session: transaction });
+    return { _id: session._id, status, supportReview: session.supportReview };
+  });
+}
+
+module.exports = { serializeSession, startVerification, handleWebhook, decideSupportVerification };
