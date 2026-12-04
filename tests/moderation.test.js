@@ -131,3 +131,30 @@ test('publica propuestas aprobadas, aplica suspensiones y exporta las decisiones
   expect(csv.text).toContain("'=1+1");
   expect(csv.text).not.toContain('Consultado en el proveedor');
 });
+
+test('soporte publica, retira y restaura lugares del catálogo', async () => {
+  const [staff, person] = await User.insertMany(['moderator', 'user'].map((role) => ({
+    role, email: 'place-' + role + '@example.com', passwordHash: 'hash',
+    emailVerified: true, verificationStatus: 'approved',
+  })));
+  const auth = (user) => 'Bearer ' + jwt.sign({ sub: String(user._id) }, process.env.JWT_SECRET);
+  const client = request(app);
+  const catalog = '/api/moderation/places';
+  const data = { name: 'Parque de Soporte', address: 'Calle 10, Torreón', category: 'parque', latitude: 25.54, longitude: -103.44 };
+  await client.post(catalog).set('Authorization', auth(person)).send(data).expect(403);
+  await client.post(catalog).set('Authorization', auth(staff)).send({ ...data, latitude: 100 }).expect(400);
+  const { body: { id } } = await client.post(catalog).set('Authorization', auth(staff)).send(data).expect(201);
+  const search = () => client.get('/api/places/community?lat=25.54&lng=-103.44&category=parque')
+    .set('Authorization', auth(person)).expect(200);
+  expect((await search()).body.places).toMatchObject([{ _id: id }]);
+
+  const remove = { status: 'removed', reason: 'Lugar cerrado temporalmente' };
+  await client.patch(catalog + '/' + id).set('Authorization', auth(person)).send(remove).expect(403);
+  await client.patch(catalog + '/' + id).set('Authorization', auth(staff)).send(remove).expect(200);
+  expect((await search()).body.places).toEqual([]);
+  expect((await client.get(catalog + '?status=removed').set('Authorization', auth(staff)).expect(200)).body.items)
+    .toMatchObject([{ _id: id, status: 'removed', moderation: { actor: String(staff._id), note: remove.reason } }]);
+  await client.patch(catalog + '/' + id).set('Authorization', auth(staff)).send(remove).expect(409);
+  await client.patch(catalog + '/' + id).set('Authorization', auth(staff)).send({ status: 'approved' }).expect(200);
+  expect((await search()).body.places).toMatchObject([{ _id: id }]);
+});

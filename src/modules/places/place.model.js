@@ -44,7 +44,7 @@ const placeSchema = new mongoose.Schema(
     moderation: { type: Decision, default: null },
     status: {
       type: String,
-      enum: ['pending', 'approved', 'rejected'],
+      enum: ['pending', 'approved', 'rejected', 'removed'],
       default: 'pending',
     },
     expiresAt: {
