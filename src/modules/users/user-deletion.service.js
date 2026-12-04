@@ -3,6 +3,7 @@ const User = require('./user.model');
 const Profile = require('../profiles/profile.model');
 const Consent = require('../consents/consent.model');
 const VerificationSession = require('../verification/verification.model');
+const VerificationArchive = require('../verification/verification-archive.model');
 const Swipe = require('../swipes/swipe.model');
 const DateInvitation = require('../dates/date-invitation.model');
 const DateCheckin = require('../dates/date-checkin.model');
@@ -54,6 +55,7 @@ async function processDeletion(userId) {
   await Profile.deleteMany({ user: userId });
   await Consent.deleteMany({ user: userId });
   await VerificationSession.deleteMany({ user: userId });
+  await VerificationArchive.deleteMany({ user: userId });
   await Swipe.deleteMany({ $or: [{ from: userId }, { to: userId }] });
   await Message.deleteMany({ $or: [{ sender: userId }, { recipient: userId }] });
   await DateCheckin.deleteMany({ participants: userId });

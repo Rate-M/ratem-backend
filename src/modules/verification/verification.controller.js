@@ -9,7 +9,8 @@ async function start(req, res, next) {
   try {
     const type = req.body?.documentType;
     const evidence = parseEvidence(type, req.files);
-    const { session, created } = await startVerification(req.user.id, type, evidence);
+    const retainAfterReview = req.body?.evidenceRetention === '7d-from-submission';
+    const { session, created } = await startVerification(req.user.id, type, evidence, retainAfterReview);
     res.status(created ? 201 : 200).json(serializeSession(session));
   } catch (error) {
     next(error);

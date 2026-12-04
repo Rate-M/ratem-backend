@@ -3,6 +3,7 @@ const User = require('../users/user.model');
 const Consent = require('../consents/consent.model');
 const { CURRENT_VERSIONS } = require('../../config/legal');
 const VerificationSession = require('./verification.model');
+const VerificationArchive = require('./verification-archive.model');
 const { getProvider } = require('./providers');
 const { applyVerificationRules } = require('./verification.rules');
 
@@ -28,7 +29,7 @@ function serializeSession(session) {
   };
 }
 
-async function startVerification(userId, documentType, evidence) {
+async function startVerification(userId, documentType, evidence, retainAfterReview = false) {
   return VerificationSession.db.transaction(async (transaction) => {
     // The account write serializes requests and decisions for the same user.
     const account = await User.findOneAndUpdate(
@@ -49,13 +50,14 @@ async function startVerification(userId, documentType, evidence) {
     if (pending) {
       pending.documentType = documentType;
       pending.evidence = evidence;
+      pending.retainAfterReview = retainAfterReview;
       pending.evidenceExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       await pending.save({ session: transaction });
       return { session: pending, created: false };
     }
 
     const [session] = await VerificationSession.create([{
-      user: userId, provider: 'support', providerSessionId: randomUUID(), documentType, evidence,
+      user: userId, provider: 'support', providerSessionId: randomUUID(), documentType, evidence, retainAfterReview,
       evidenceExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     }], { session: transaction });
     return { session, created: true };
@@ -112,10 +114,11 @@ async function handleWebhook({ rawBody, headers, body }) {
 }
 
 async function decideSupportVerification(id, actor, status, note) {
+  await VerificationArchive.init();
   return VerificationSession.db.transaction(async (transaction) => {
     const session = await VerificationSession.findOne({
       _id: id, provider: 'support', status: 'pending', evidenceExpiresAt: { $gt: new Date() },
-    }).session(transaction);
+    }).select('+evidence').session(transaction);
     if (!session) fail('La solicitud ya fue resuelta o no existe', 409);
     if (String(session.user) === actor) fail('No puedes verificar tu propia cuenta', 403);
 
@@ -133,6 +136,13 @@ async function decideSupportVerification(id, actor, status, note) {
     session.status = status;
     session.decidedAt = new Date();
     session.supportReview = { actor, state: status, note, at: session.decidedAt };
+    if (session.retainAfterReview && session.evidence) {
+      const { front, back, selfie } = session.evidence;
+      await VerificationArchive.create([{
+        _id: session._id, user: session.user, expiresAt: session.evidenceExpiresAt,
+        evidence: { front, back, selfie },
+      }], { session: transaction });
+    }
     session.evidence = undefined;
     session.evidenceExpiresAt = undefined;
     session.markModified('evidence');
